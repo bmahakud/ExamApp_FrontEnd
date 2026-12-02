@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAuthContext } from '../../contexts/AuthContext';
+import { api } from '../../hooks/useApi';
 
 interface TeacherStats {
     total_students: number;
@@ -79,22 +80,123 @@ export default function TeacherHomeContent() {
         const fetchDashboardData = async () => {
             setLoading(true);
             try {
-                // In a real app, we'd fetch teacher-specific stats
-                // For now, we'll try to get real data if available, else use mocks that look "real"
-
-                // Try to get center name from user context if available
                 if (user?.center_name) {
                     setCenterName(user.center_name);
                 }
 
-                // If specialized teacher endpoints exist, use them. 
-                // Since this is a UI upgrade request, I'll focus on the Premium UI with some realistic mock data
-                // similar to how AdminHomeContent does it.
+                const [examsRes, batchesRes, attemptsRes] = await Promise.allSettled([
+                    api.get('/exams/exams/'),
+                    api.get('/timetable/batches/'),
+                    api.get('/exams/attempts/', { params: { page_size: 20 } }),
+                ]);
 
-                loadMockData();
+                const examsList: any[] =
+                    examsRes.status === 'fulfilled'
+                        ? Array.isArray(examsRes.value.data)
+                            ? examsRes.value.data
+                            : Array.isArray(examsRes.value.data?.results)
+                                ? examsRes.value.data.results
+                                : []
+                        : [];
+
+                const batchesList: any[] =
+                    batchesRes.status === 'fulfilled'
+                        ? Array.isArray(batchesRes.value.data)
+                            ? batchesRes.value.data
+                            : Array.isArray(batchesRes.value.data?.batches)
+                                ? batchesRes.value.data.batches
+                                : Array.isArray(batchesRes.value.data?.results)
+                                    ? batchesRes.value.data.results
+                                    : []
+                        : [];
+
+                const attemptsList: any[] =
+                    attemptsRes.status === 'fulfilled'
+                        ? Array.isArray(attemptsRes.value.data)
+                            ? attemptsRes.value.data
+                            : Array.isArray(attemptsRes.value.data?.results)
+                                ? attemptsRes.value.data.results
+                                : []
+                        : [];
+
+                const activeExams = examsList.filter(
+                    (e) => String(e.status || '').toLowerCase() === 'active' || String(e.status || '').toLowerCase() === 'published'
+                ).length;
+
+                const pendingEvals = attemptsList.filter((a) => {
+                    const st = String(a.status || '').toLowerCase();
+                    return st === 'pending' || st === 'pending_review' || st === 'submitted';
+                }).length;
+
+                const scoredAttempts = attemptsList.filter(
+                    (a) => a.percentage !== null && a.percentage !== undefined && Number.isFinite(Number(a.percentage))
+                );
+                const avgScore =
+                    scoredAttempts.length > 0
+                        ? scoredAttempts.reduce((sum, a) => sum + Number(a.percentage), 0) / scoredAttempts.length
+                        : 0;
+
+                const totalStudentsFromBatches = batchesList.reduce(
+                    (sum, b) => sum + (Number(b.student_count ?? b.students_count ?? b.students?.length ?? 0) || 0),
+                    0
+                );
+                const uniqueStudentsFromAttempts = new Set(
+                    attemptsList.map((a) => a.student?.id ?? a.student).filter(Boolean)
+                ).size;
+
+                setStats({
+                    total_students: totalStudentsFromBatches || uniqueStudentsFromAttempts,
+                    assigned_batches: batchesList.length,
+                    exams_conducted: examsList.length,
+                    pending_evaluations: pendingEvals,
+                    average_batch_score: Math.round(avgScore * 10) / 10,
+                    active_exams: activeExams,
+                });
+
+                setBatches(
+                    batchesList.slice(0, 5).map((b: any) => ({
+                        id: String(b.id),
+                        name: b.name || 'Batch',
+                        code: b.code || `B-${b.id}`,
+                        students: Number(b.student_count ?? b.students_count ?? b.students?.length ?? 0) || 0,
+                        avgScore: Math.round(avgScore),
+                        completion: 0,
+                        trend: 'stable' as const,
+                    }))
+                );
+
+                setUpcomingExams(
+                    examsList.slice(0, 4).map((e: any) => ({
+                        id: String(e.id),
+                        title: e.title || 'Untitled Exam',
+                        batch: e.pattern?.name || e.status || 'Scheduled',
+                        date: e.start_date ? new Date(e.start_date).toLocaleDateString() : 'TBD',
+                        students: Number(e.total_questions ?? 0),
+                        duration: e.duration_minutes ? `${e.duration_minutes} mins` : '—',
+                    }))
+                );
+
+                const recentActs: RecentActivity[] = [
+                    ...attemptsList.slice(0, 3).map((a: any, idx: number) => ({
+                        id: `att-${a.id ?? idx}`,
+                        type: 'exam_attempt' as const,
+                        title: a.student_name || 'Student Attempt',
+                        description: `${a.exam_title || 'Exam'} · ${a.status || 'submitted'}`,
+                        time: a.submitted_at ? new Date(a.submitted_at).toLocaleDateString() : 'Recent',
+                        icon: 'score' as const,
+                    })),
+                    ...examsList.slice(0, 2).map((e: any, idx: number) => ({
+                        id: `ex-${e.id ?? idx}`,
+                        type: 'exam_created' as const,
+                        title: e.title || 'Exam',
+                        description: `${e.total_questions || 0} questions · ${e.status || 'draft'}`,
+                        time: e.created_at ? new Date(e.created_at).toLocaleDateString() : 'Recent',
+                        icon: 'exam' as const,
+                    })),
+                ];
+                setActivities(recentActs);
             } catch (err) {
                 console.error('Dashboard fetch error:', err);
-                loadMockData();
             } finally {
                 setLoading(false);
             }
@@ -102,38 +204,6 @@ export default function TeacherHomeContent() {
 
         fetchDashboardData();
     }, [user]);
-
-    const loadMockData = () => {
-        setStats({
-            total_students: 84,
-            assigned_batches: 3,
-            exams_conducted: 15,
-            pending_evaluations: 7,
-            average_batch_score: 78.2,
-            active_exams: 2,
-        });
-
-        setBatches([
-            { id: '1', name: 'JEE Advanced 2026 Elite', code: 'JEE-E26', students: 30, avgScore: 85, completion: 72, trend: 'up' },
-            { id: '2', name: 'NEET Foundation XI', code: 'NEET-F11', students: 42, avgScore: 71, completion: 60, trend: 'stable' },
-            { id: '3', name: 'Evening Crash Course', code: 'CRASH-EV', students: 12, avgScore: 68, completion: 90, trend: 'down' },
-        ]);
-
-        setActivities([
-            { id: '1', type: 'exam_attempt', title: 'Student Attempted Quiz', description: 'Aryan completed Physics Mock with 92%', time: '5 min ago', icon: 'score' },
-            { id: '2', type: 'evaluation_completed', title: 'Evaluation Finished', description: 'You graded 15 papers for Batch A', time: '45 min ago', icon: 'edit' },
-            { id: '3', type: 'exam_created', title: 'New Exam Scheduled', description: 'Chemistry Weekly added for next Monday', time: '2 hours ago', icon: 'exam' },
-            { id: '4', type: 'batch_assigned', title: 'New Batch Assigned', description: 'Assigned to Evening Crash Course', time: 'Yesterday', icon: 'batch' },
-        ]);
-
-        setUpcomingExams([
-            { id: '1', title: 'Physics Semi-Major', batch: 'JEE Advanced 2026', date: 'Tomorrow, 09:00 AM', students: 30, duration: '3 hours' },
-            { id: '2', title: 'Biology Quiz', batch: 'NEET Foundation XI', date: 'Feb 1, 02:30 PM', students: 42, duration: '45 mins' },
-            { id: '3', title: 'Chemistry Rapid Fire', batch: 'Evening Crash', date: 'Feb 3, 05:00 PM', students: 12, duration: '1 hour' },
-        ]);
-
-        setLoading(false);
-    };
 
     const getActivityIcon = (icon: string) => {
         switch (icon) {

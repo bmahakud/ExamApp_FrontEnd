@@ -23,6 +23,11 @@ import {
   Search,
 } from 'lucide-react';
 import LaTeXRenderer from '../components/LaTeXRenderer';
+import {
+  formatQuestionNumberLabel,
+  sortDetailedAnswersByQuestionNumber,
+  resolveAnswerMarks,
+} from '../utils/examResultsUtils';
 
 interface ExamReviewData {
   attempt: {
@@ -84,13 +89,18 @@ interface ExamReviewData {
   detailed_answers: {
     [key: string]: {
       question_id: number;
+      question_number?: number | null;
       question_text: string;
       question_type: string;
       user_answer: string;
       correct_answer: string;
       explanation: string;
       marks: number;
+      max_marks?: number | null;
       user_marks: number | null;
+      marks_obtained?: number | null;
+      evaluation_status?: string | null;
+      status?: string | null;
       is_correct: boolean;
       time_spent: number;
       is_flagged: boolean;
@@ -127,29 +137,7 @@ const ExamReview: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const filteredDetailedAnswers = React.useMemo(() => {
-    if (!reviewData?.detailed_answers) return [];
-    const entries = Object.entries(reviewData.detailed_answers).map(([key, value]) => ({
-      key,
-      ...value,
-    }));
-    entries.sort((a, b) => (a.question_id || 0) - (b.question_id || 0));
-    
-    const totalMarksLimit = reviewData.attempt?.exam?.total_marks;
-    if (totalMarksLimit === undefined || totalMarksLimit === null) {
-      return entries;
-    }
-    
-    let cumulativeMarks = 0;
-    const resultList: typeof entries = [];
-    for (const entry of entries) {
-      cumulativeMarks += entry.marks || 0;
-      if (cumulativeMarks <= totalMarksLimit) {
-        resultList.push(entry);
-      } else {
-        break;
-      }
-    }
-    return resultList;
+    return sortDetailedAnswersByQuestionNumber(reviewData?.detailed_answers);
   }, [reviewData]);
 
   useEffect(() => {
@@ -266,19 +254,7 @@ const ExamReview: React.FC = () => {
   };
 
   const saveFeedback = async () => {
-    try {
-      setSaving(true);
-      // TODO: Implement feedback saving API
-      console.log('Saving feedback:', feedback);
-      console.log('Saving marks:', marks);
-      // For now, just show success message
-      toast.success('Feedback saved successfully!');
-    } catch (error) {
-      console.error('Error saving feedback:', error);
-      toast.error('Failed to save feedback');
-    } finally {
-      setSaving(false);
-    }
+    toast.error('Saving feedback from this view is currently unavailable.');
   };
 
   const exportResults = () => {
@@ -534,18 +510,20 @@ const ExamReview: React.FC = () => {
                 </div>
 
                 <div className="space-y-4">
-                  {filteredDetailedAnswers.map((answer) => (
+                  {filteredDetailedAnswers.map((answer) => {
+                    const answerMarks = resolveAnswerMarks(answer);
+                    return (
                     <div key={answer.key} className="bg-gray-50 p-6 rounded-lg">
                       <div className="flex items-start justify-between mb-4">
                         <div className="flex items-center gap-3">
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                            Q{answer.question_id}
+                            {formatQuestionNumberLabel(answer.question_number, 'Q')}
                           </span>
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getQuestionTypeColor(answer.question_type)}`}>
                             {getQuestionTypeIcon(answer.question_type)}
                             <span className="ml-1">{answer.question_type.replace('_', ' ')}</span>
                           </span>
-                          <span className="text-sm text-gray-500">{answer.marks} marks</span>
+                          <span className="text-sm text-gray-500">{answerMarks.maxMarks ?? 0} marks</span>
                         </div>
                         <div className="flex items-center gap-2">
                           {answer.is_flagged && (
@@ -615,12 +593,15 @@ const ExamReview: React.FC = () => {
                         <div className="flex items-center justify-between pt-4 border-t">
                           <div className="flex items-center gap-4 text-sm text-gray-500">
                             <span>Time spent: {formatTime(answer.time_spent)}</span>
-                            <span>Marks: {answer.user_marks !== null ? answer.user_marks : 'Pending'} / {answer.marks}</span>
+                            <span>
+                              Marks: {answerMarks.isPending ? 'Pending' : answerMarks.marksObtained} / {answerMarks.maxMarks ?? 0}
+                            </span>
                           </div>
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -675,29 +656,57 @@ const ExamReview: React.FC = () => {
                   <h3 className="text-lg font-semibold text-gray-900">Teacher Feedback</h3>
                   <button
                     onClick={saveFeedback}
-                    disabled={saving}
-                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                    disabled={true}
+                    title="Saving feedback from this view is currently unavailable"
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Save className="w-4 h-4" />
-                    {saving ? 'Saving...' : 'Save Feedback'}
+                    Save Unavailable
                   </button>
                 </div>
 
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span>Saving teacher feedback and marks from this view is currently unavailable because no supported backend write endpoint is connected.</span>
+                </div>
+
                 <div className="space-y-4">
-                  {filteredDetailedAnswers.map((answer) => (
+                  {filteredDetailedAnswers.map((answer) => {
+                    const answerMarks = resolveAnswerMarks(answer);
+                    const currentMarkValue =
+                      marks[answer.key] !== undefined
+                        ? marks[answer.key]
+                        : (answerMarks.marksObtained ?? '');
+                    return (
                     <div key={answer.key} className="bg-gray-50 p-6 rounded-lg">
                       <div className="flex items-center justify-between mb-4">
-                        <h4 className="font-medium text-gray-900">Question {answer.question_id}</h4>
+                        <h4 className="font-medium text-gray-900">
+                          {formatQuestionNumberLabel(answer.question_number, 'Question ')}
+                        </h4>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm text-gray-500">Max marks: {answer.marks}</span>
+                          <span className="text-sm text-gray-500">Max marks: {answerMarks.maxMarks ?? 0}</span>
                           <input
                             type="number"
                             min="0"
-                            max={answer.marks}
+                            max={answerMarks.maxMarks ?? undefined}
                             step="0.5"
                             placeholder="Marks"
-                            value={marks[answer.key] || answer.user_marks || ''}
-                            onChange={(e) => setMarks({ ...marks, [answer.key]: parseFloat(e.target.value) })}
+                            value={currentMarkValue}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                setMarks((prev) => {
+                                  const next = { ...prev };
+                                  delete next[answer.key];
+                                  return next;
+                                });
+                                return;
+                              }
+                              const parsed = parseFloat(raw);
+                              if (Number.isFinite(parsed)) {
+                                setMarks((prev) => ({ ...prev, [answer.key]: parsed }));
+                              }
+                            }}
                             className="w-20 px-2 py-1 border border-gray-300 rounded text-sm"
                           />
                         </div>
@@ -720,7 +729,8 @@ const ExamReview: React.FC = () => {
                         />
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

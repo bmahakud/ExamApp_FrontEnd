@@ -15,6 +15,11 @@ import {
 import { useAuthContext } from '../contexts/AuthContext';
 import { useTimetableCenter } from '../contexts/TimetableCenterContext';
 import { api, getErrorMessage } from '../hooks/useApi';
+import {
+  validateUserPasswordInput,
+  resolveCreatedCredentials,
+  ResolvedCreatedCredentials,
+} from '../utils/userPasswordUtils';
 
 interface UserData {
   id: number;
@@ -67,6 +72,8 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
     role: 'teacher',
     employee_id: '',
     subjects: '',
+    password: '',
+    password_confirm: '',
   });
   const [editForm, setEditForm] = useState({
     first_name: '',
@@ -139,7 +146,10 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
       role: 'teacher',
       employee_id: '',
       subjects: '',
+      password: '',
+      password_confirm: '',
     });
+    setSelectedCenterId('');
     setActionError(null);
     setActionMessage(null);
     setAddUserModalOpen(true);
@@ -262,6 +272,19 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
     setFormSubmitting(false);
     setBulkImportFile(null);
     setBulkImportResults(null);
+    setAddUserForm({
+      username: '',
+      first_name: '',
+      last_name: '',
+      email: '',
+      phone: '',
+      role: 'teacher',
+      employee_id: '',
+      subjects: '',
+      password: '',
+      password_confirm: '',
+    });
+    setSelectedCenterId('');
   };
 
   const roles = [
@@ -382,15 +405,35 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
 
   // Add state for credentials modal
   const [credentialModalOpen, setCredentialModalOpen] = useState(false);
-  const [createdCredentials, setCreatedCredentials] = useState<{ username?: string, password?: string, role?: string, name?: string } | null>(null);
+  const [createdCredentials, setCreatedCredentials] = useState<ResolvedCreatedCredentials | null>(null);
+
+  const handleCloseCredentialModal = () => {
+    setCredentialModalOpen(false);
+    setCreatedCredentials(null);
+  };
 
   const handleAddUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formSubmitting) return;
 
     if (!addUserForm.first_name.trim()) {
       setActionError('First name is required');
       return;
     }
+
+    const passwordCheck = validateUserPasswordInput(
+      addUserForm.password,
+      addUserForm.password_confirm
+    );
+    if (!passwordCheck.valid) {
+      setActionError(passwordCheck.error || 'Invalid password input');
+      return;
+    }
+
+    const isManualPassword = passwordCheck.mode === 'manual';
+    const passwordPayload = isManualPassword
+      ? { password: addUserForm.password, password_confirm: addUserForm.password_confirm }
+      : {};
 
     setFormSubmitting(true);
     setActionError(null);
@@ -398,7 +441,7 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
 
     try {
       let response;
-      let name = `${addUserForm.first_name} ${addUserForm.last_name}`.trim();
+      const name = `${addUserForm.first_name} ${addUserForm.last_name}`.trim();
 
       // For teachers, use the timetable teacher creation API
       if (addUserForm.role === 'teacher') {
@@ -412,6 +455,7 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
           phone_number: addUserForm.phone || undefined,
           employee_id: addUserForm.employee_id || undefined,
           subjects: addUserForm.subjects || undefined,
+          ...passwordPayload,
         };
 
         // Add center info for super admin
@@ -439,6 +483,7 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
           name: name,
           email: addUserForm.email || undefined,
           phone_number: addUserForm.phone || undefined,
+          ...passwordPayload,
         };
         response = await api.post(endpoint, payload);
 
@@ -456,35 +501,36 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
           name: name,
           email: addUserForm.email || undefined,
           phone_number: addUserForm.phone || undefined,
+          ...passwordPayload,
         };
 
         response = await api.post(endpoint, payload);
 
       } else {
-        // For other roles (student, staff, generic), use the generic user creation API
+        // For other roles (student, super_admin, generic), use the generic user creation API
         response = await api.post('/auth/users/', {
+          ...(addUserForm.username ? { username: addUserForm.username } : {}),
           first_name: addUserForm.first_name,
           last_name: addUserForm.last_name,
           email: addUserForm.email,
           phone: addUserForm.phone,
           role: addUserForm.role,
+          ...passwordPayload,
         });
       }
 
-      // Success! Capture credentials
+      // Success! Capture credentials strictly from backend response + mode
       if (response && response.data) {
-        setCreatedCredentials({
-          username: response.data.username,
-          password: response.data.password,
+        const resolved = resolveCreatedCredentials(response.data, passwordCheck.mode, {
+          username: addUserForm.username || undefined,
           role: addUserForm.role,
-          name: name
+          name,
         });
+        setCreatedCredentials(resolved);
         setAddUserModalOpen(false); // Close the form modal
         setCredentialModalOpen(true); // Open the credentials modal
 
-        await fetchUsers(); // Refresh list
-
-        // Reset form
+        // Reset form immediately
         setAddUserForm({
           username: '',
           first_name: '',
@@ -494,8 +540,17 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
           role: 'teacher',
           employee_id: '',
           subjects: '',
+          password: '',
+          password_confirm: '',
         });
         setSelectedCenterId('');
+
+        try {
+          await fetchUsers(); // Refresh list
+        } catch (refreshError) {
+          console.error('User created, but failed to refresh user list:', refreshError);
+          setActionMessage('User created, but failed to refresh the user list. Please reload.');
+        }
       }
 
     } catch (error: any) {
@@ -1052,21 +1107,40 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
                         </label>
                       </>
                     )}
+                    {/* Optional Individual Password Fields */}
+                    <label className="flex flex-col gap-1">
+                      <span className="font-medium text-slate-600">
+                        Password <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                      </span>
+                      <input
+                        type="password"
+                        value={addUserForm.password}
+                        onChange={(e) => setAddUserForm(prev => ({ ...prev, password: e.target.value }))}
+                        className="border rounded-lg px-3 py-2"
+                        placeholder="Leave empty for system password"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-medium text-slate-600">
+                        Confirm Password <span className="text-xs font-normal text-slate-400">(If password set)</span>
+                      </span>
+                      <input
+                        type="password"
+                        value={addUserForm.password_confirm}
+                        onChange={(e) => setAddUserForm(prev => ({ ...prev, password_confirm: e.target.value }))}
+                        className="border rounded-lg px-3 py-2"
+                        placeholder="Confirm individual password"
+                      />
+                    </label>
                   </div>
 
-                  {addUserForm.role === 'teacher' && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800">
-                      <p className="font-medium mb-1">📝 Note:</p>
-                      <p>Username and password will be auto-generated for teachers.</p>
-                    </div>
-                  )}
-
-                  {addUserForm.role === 'admin' && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800">
-                      <p className="font-medium mb-1">📝 Note:</p>
-                      <p>Username and password will be auto-generated for admins.</p>
-                    </div>
-                  )}
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800">
+                    <p>
+                      {addUserForm.password.length === 0 && addUserForm.password_confirm.length === 0
+                        ? 'System Password Mode: Leave both password fields empty to auto-generate a password on the server.'
+                        : 'Individual Password Mode: The exact password you enter will be configured (min 8 characters).'}
+                    </p>
+                  </div>
 
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={closeModals} className="px-4 py-2 text-sm rounded-lg border">
@@ -1399,7 +1473,7 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
                 <CheckCircle className="w-6 h-6" />
                 <h2 className="text-xl font-semibold text-slate-900 dark:text-white">🎉 User Created</h2>
               </div>
-              <button onClick={() => setCredentialModalOpen(false)} className="text-slate-400 hover:text-slate-500">
+              <button onClick={handleCloseCredentialModal} className="text-slate-400 hover:text-slate-500">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1434,35 +1508,48 @@ export default function Users({ selectedCenterId: propCenterId }: { selectedCent
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs text-slate-500">Password</p>
-                    <div className="flex items-center gap-2">
-                      <code className="flex-1 bg-white dark:bg-slate-800 px-2 py-1.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-sm break-all">
-                        {createdCredentials.password || '******'}
-                      </code>
-                      <button
-                        onClick={() => navigator.clipboard.writeText(createdCredentials.password || '')}
-                        className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded"
-                        title="Copy Password"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
-                      </button>
-                    </div>
-                    {!createdCredentials.password && (
-                      <p className="text-xs text-amber-600">Password not returned (might have been manually set or hidden).</p>
+                    <p className="text-xs text-slate-500">
+                      {createdCredentials.passwordGenerated ? 'System-Generated Password' : 'Password'}
+                    </p>
+                    {createdCredentials.passwordGenerated ? (
+                      createdCredentials.password ? (
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 bg-white dark:bg-slate-800 px-2 py-1.5 rounded border border-slate-200 dark:border-slate-700 font-mono text-sm break-all">
+                            {createdCredentials.password}
+                          </code>
+                          <button
+                            onClick={() => navigator.clipboard.writeText(createdCredentials.password || '')}
+                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                            title="Copy Password"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-amber-600">
+                          System password was generated by the server and delivered via the configured notification channel.
+                        </p>
+                      )
+                    ) : (
+                      <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded px-2.5 py-2 text-xs text-emerald-800 dark:text-emerald-300">
+                        Individual password configured as entered.
+                      </div>
                     )}
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg flex items-start gap-2 text-sm text-blue-700 dark:text-blue-300">
-              <AlertCircle className="w-5 h-5 shrink-0" />
-              <p>Please copy these credentials now. For security reasons, the password cannot be viewed again later.</p>
-            </div>
+            {createdCredentials.passwordGenerated && (
+              <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg flex items-start gap-2 text-sm text-blue-700 dark:text-blue-300">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <p>Please copy these credentials now. For security reasons, the password cannot be viewed again later.</p>
+              </div>
+            )}
 
             <div className="flex justify-end">
               <button
-                onClick={() => setCredentialModalOpen(false)}
+                onClick={handleCloseCredentialModal}
                 className="px-4 py-2 bg-slate-900 text-white dark:bg-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity"
               >
                 Done

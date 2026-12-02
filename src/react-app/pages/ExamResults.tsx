@@ -23,6 +23,10 @@ import {
   Camera,
 } from 'lucide-react';
 import LaTeXRenderer from '../components/LaTeXRenderer';
+import StudentAnswer from '../components/StudentAnswer';
+import QuestionReviewComment, { type QuestionReview } from '../components/QuestionReviewComment';
+import { useAuthContext } from '../contexts/AuthContext';
+import { resolveExamScoreSummary, formatAttemptLabel } from '../utils/examResultsUtils';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 
@@ -56,6 +60,8 @@ interface AnswerSheetInfo {
 interface ExamResult {
   attempt: {
     id: number;
+    attempt_number?: number;
+    exam_id?: number;
     exam_title: string;
     student_name: string;
     status: string;
@@ -68,6 +74,10 @@ interface ExamResult {
     started_at: string;
     exam_duration_minutes: number;
   };
+  attempt_number?: number;
+  marks_obtained?: number;
+  total_marks?: number;
+  needs_review?: boolean;
   overall_score: number;
   total_questions: number;
   percentage: number;
@@ -82,7 +92,8 @@ interface ExamResult {
     };
   };
   detailed_answers: {
-    [key: string]: {
+    [key: string]: QuestionReview & {
+      question_id?: number;
       question_number?: number;
       question_text: string;
       question_type: string;
@@ -101,6 +112,7 @@ interface ExamResult {
 }
 
 const ExamResults: React.FC = () => {
+  const { userRole } = useAuthContext();
   const { attemptId } = useParams<{ attemptId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -233,32 +245,11 @@ const ExamResults: React.FC = () => {
     () => (result ? Object.values(result.section_results || {}) : []),
     [result]
   );
-  const attemptPercentageValue = useMemo(() => {
-    const raw = result?.attempt?.percentage;
-    const numeric = Number(raw);
-    if (Number.isFinite(numeric)) {
-      return numeric;
-    }
-    const fallback = Number(result?.percentage);
-    return Number.isFinite(fallback) ? fallback : 0;
-  }, [result]);
-  const totalMarks = useMemo(() => {
-    // 1. Try to calculate from score and percentage if score > 0
-    const score = result?.attempt?.score || 0;
-    const pct = attemptPercentageValue;
-    if (score > 0 && pct > 0) {
-      return Math.round((score / pct) * 100);
-    }
-    
-    // 2. Try to get it from nested exam object if present
-    const examTotalMarks = (result?.attempt as any)?.exam?.total_marks;
-    if (examTotalMarks !== undefined && examTotalMarks !== null) {
-      return examTotalMarks;
-    }
-    
-    // 3. Fallback to section results sum
-    return sectionValues.reduce((sum, section) => sum + (section.max_marks || 0), 0);
-  }, [result, attemptPercentageValue, sectionValues]);
+  const scoreSummary = useMemo(() => resolveExamScoreSummary(result), [result]);
+  const displayScore = scoreSummary.marksObtained ?? 0;
+  const attemptPercentageValue = scoreSummary.percentage ?? 0;
+  const totalMarks = scoreSummary.totalMarks;
+  const isScorePending = scoreSummary.isPending;
   const totalQuestions = useMemo(() => {
     if (!result) return 0;
     
@@ -323,11 +314,13 @@ const ExamResults: React.FC = () => {
       ...value,
     }));
 
-    // Deduplicate entries by question_number and subject
+    // Prefer the question ID when number and subject can repeat across sections.
     // Prefer entries with actual user answers over empty ones
     const uniqueMap = new Map<string, typeof entries[0]>();
     entries.forEach((entry) => {
-      const uniqueKey = `${entry.subject || 'General'}-${entry.question_number || entry.id}`;
+      const uniqueKey = entry.question_id !== undefined
+        ? `question-${entry.question_id}`
+        : `${entry.subject || 'General'}-${entry.question_number || entry.id}`;
       const existing = uniqueMap.get(uniqueKey);
 
       if (!existing) {
@@ -381,83 +374,19 @@ const ExamResults: React.FC = () => {
     return filteredByMarks;
   }, [result, detailFilter, totalMarks]);
   const accuracy = useMemo(() => {
-    if (!result || totalMarks === 0) return 0;
-    return ((result.attempt?.score || 0) / totalMarks) * 100;
-  }, [result, totalMarks]);
+    if (isScorePending) return 0;
+    return attemptPercentageValue;
+  }, [isScorePending, attemptPercentageValue]);
   const performance = useMemo(
     () => getPerformanceLevel(attemptPercentageValue),
     [attemptPercentageValue]
   );
   
   const getSectionMaxMarks = React.useCallback((section: any) => {
-    // Filter detailedEntries (original questions the student took) that match this section's type
-    const matchingQuestions = detailedEntries.filter(q => {
-      const typeMatches = q.question_type === section.question_type;
-      if (q.subject && section.section_name) {
-        const subjectLower = q.subject.toLowerCase();
-        const sectionNameLower = section.section_name.toLowerCase();
-        return typeMatches && (sectionNameLower.includes(subjectLower) || subjectLower.includes(sectionNameLower));
-      }
-      return typeMatches;
-    });
-
-    if (matchingQuestions.length > 0) {
-      return matchingQuestions.reduce((sum, q) => sum + (q.max_marks || 0), 0);
-    }
-
-    const currentTotalMarks = sectionValues.reduce((sum, s) => sum + (s.max_marks || 0), 0);
-    if (currentTotalMarks > 0) {
-      return Math.round(section.max_marks * (totalMarks / currentTotalMarks));
-    }
-
-    return section.max_marks;
-  }, [detailedEntries, totalMarks, sectionValues]);
+    return section?.max_marks ?? 0;
+  }, []);
 
   const canDownloadAnswerSheet = activeTab === 'detailed' && detailedEntries.length > 0;
-
-  const RenderStudentAnswer = ({ answer }: { answer: string }) => {
-    // Check for empty or whitespace-only answers
-    if (!answer || answer.trim() === '') {
-      return <span className="text-slate-400 italic">Not attempted</span>;
-    }
-
-    try {
-      const parsed = JSON.parse(answer);
-      if (typeof parsed === 'object' && parsed !== null) {
-        if (parsed.selected_choice) {
-          return (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded uppercase">Selected: {parsed.selected_choice}</span>
-              </div>
-
-              {parsed.parts && parsed.parts[parsed.selected_choice] ? (
-                <div className="space-y-3 pl-3 border-l-2 border-slate-200">
-                  {Object.entries(parsed.parts[parsed.selected_choice]).map(([key, value]: [string, any]) => (
-                    <div key={key}>
-                      <span className="text-[10px] font-bold text-slate-500 uppercase">Part {parseInt(key) + 1}</span>
-                      <div className="text-sm text-slate-900 mt-1">
-                        {value ? <LaTeXRenderer content={String(value)} /> : <span className="text-slate-400 italic">No answer provided</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-sm text-slate-900">
-                  {parsed.text ? <LaTeXRenderer content={parsed.text} /> : <span className="text-slate-400 italic">No text response provided</span>}
-                </div>
-              )}
-            </div>
-          );
-        }
-      }
-    } catch {
-      // Not a JSON or not our structured format, fall back to LaTeX rendering
-    }
-
-    // Render with LaTeX support for math formulas
-    return <LaTeXRenderer content={answer} />;
-  };
 
   const handleDownloadPdf = async () => {
     if (!answerSheetRef.current) return;
@@ -713,13 +642,25 @@ const ExamResults: React.FC = () => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
               <button
-                onClick={() => navigate(-1)}
+                onClick={() => {
+                  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+                  if (returnTo) navigate(returnTo);
+                  else navigate(-1);
+                }}
                 className="p-2 rounded-lg hover:bg-slate-100 transition-colors"
               >
                 <ArrowLeft className="w-5 h-5 text-slate-600" />
               </button>
               <div>
-                <h1 className="text-xl font-bold text-slate-900">Exam Results</h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-xl font-bold text-slate-900">Exam Results</h1>
+                  {result.needs_review && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Needs review
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-slate-600">{attempt.exam_title}</p>
               </div>
             </div>
@@ -770,12 +711,18 @@ const ExamResults: React.FC = () => {
               <div className="grid grid-cols-2 gap-4 sm:w-1/2">
                 <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
                   <p className="text-xs uppercase tracking-wide text-blue-600">Score</p>
-                  <p className="text-2xl font-bold text-blue-900 mt-1">{attempt.score || 0}</p>
-                  <p className="text-xs text-blue-700">out of {totalMarks}</p>
+                  <p className="text-2xl font-bold text-blue-900 mt-1">
+                    {isScorePending ? 'Pending' : displayScore}
+                  </p>
+                  <p className="text-xs text-blue-700">
+                    {isScorePending ? `out of ${totalMarks}` : `out of ${totalMarks} (${attemptPercentageValue.toFixed(1)}%)`}
+                  </p>
                 </div>
                 <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-                  <p className="text-xs uppercase tracking-wide text-emerald-600">Accuracy</p>
-                  <p className="text-2xl font-bold text-emerald-900 mt-1">{accuracy.toFixed(1)}%</p>
+                  <p className="text-xs uppercase tracking-wide text-emerald-600">Percentage</p>
+                  <p className="text-2xl font-bold text-emerald-900 mt-1">
+                    {isScorePending ? 'Pending' : `${attemptPercentageValue.toFixed(1)}%`}
+                  </p>
                   <p className="text-xs text-emerald-700">
                     {availableSections.length} sections graded
                   </p>
@@ -807,8 +754,10 @@ const ExamResults: React.FC = () => {
               </div>
               <div className="p-3 border border-slate-100 rounded-xl bg-slate-50">
                 <p className="text-xs text-slate-500 uppercase">Marks Awarded</p>
-                <p className="text-lg font-semibold text-slate-900 mt-1">{totalAvailableScore}</p>
-                <p className="text-xs text-slate-500">Graded sections</p>
+                <p className="text-lg font-semibold text-slate-900 mt-1">
+                  {isScorePending ? 'Pending' : displayScore}
+                </p>
+                <p className="text-xs text-slate-500">Authoritative score</p>
               </div>
             </div>
           </div>
@@ -1106,9 +1055,19 @@ const ExamResults: React.FC = () => {
                     <div className="border-b border-slate-200 pb-4">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-blue-500">Answer Sheet</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-xs uppercase tracking-[0.2em] text-blue-500">Answer Sheet</p>
+                            {result.needs_review && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                                <AlertTriangle className="w-3 h-3" />
+                                Needs review
+                              </span>
+                            )}
+                          </div>
                           <h2 className="text-2xl font-bold text-slate-900 mt-1">{attempt.exam_title}</h2>
-                          <p className="text-sm text-slate-500">Attempt #{attempt.id}</p>
+                          <p className="text-sm text-slate-500">
+                            {formatAttemptLabel(result)}
+                          </p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-semibold text-slate-600">{attempt.student_name}</p>
@@ -1134,8 +1093,8 @@ const ExamResults: React.FC = () => {
                     {/* Performance summary for PDF */}
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       {[
-                        { label: 'Score', value: `${attempt.score || 0} / ${totalMarks}` },
-                        { label: 'Accuracy', value: `${accuracy.toFixed(1)}%` },
+                        { label: 'Score', value: isScorePending ? 'Pending' : `${displayScore} / ${totalMarks}` },
+                        { label: 'Percentage', value: isScorePending ? 'Pending' : `${attemptPercentageValue.toFixed(1)}%` },
                         { label: 'Violations', value: `${attempt.violations_count}` },
                         { label: 'Sections graded', value: `${availableSections.length}` },
                       ].map((item) => (
@@ -1214,7 +1173,7 @@ const ExamResults: React.FC = () => {
                                   <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
                                     <p className="text-xs font-semibold text-emerald-700 uppercase mb-1">Student Answer</p>
                                     <div className="text-sm text-emerald-900">
-                                      <RenderStudentAnswer answer={detail.user_answer} />
+                                      <StudentAnswer answer={detail.user_answer} />
                                     </div>
                                   </div>
                                   <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
@@ -1224,6 +1183,21 @@ const ExamResults: React.FC = () => {
                                     </div>
                                   </div>
                                 </div>
+                                <QuestionReviewComment
+                                  key={`${attemptId}-${detail.id}`}
+                                  review={detail}
+                                  requestUrl={userRole?.toLowerCase() === 'student' && attemptId && detail.question_id && detail.review_status !== undefined
+                                    ? `/evaluation/attempts/${attemptId}/questions/${detail.question_id}/review-request/`
+                                    : undefined}
+                                  onSaved={(review) => setResult((current) => {
+                                    const entry = current?.detailed_answers?.[detail.id];
+                                    if (!current || String(current.attempt.id) !== attemptId || !entry || entry.question_id !== detail.question_id) return current;
+                                    return {
+                                      ...current,
+                                      detailed_answers: { ...current.detailed_answers, [detail.id]: { ...entry, ...review } },
+                                    };
+                                  })}
+                                />
                                 {detail.explanation && (
                                   <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm text-slate-700">
                                     <p className="text-[10px] uppercase font-bold text-slate-500 mb-2 flex items-center gap-1">
@@ -1254,11 +1228,15 @@ const ExamResults: React.FC = () => {
           {/* Action Buttons */}
           <div className="flex justify-center gap-3">
             <button
-              onClick={() => navigate(-1)}
+              onClick={() => {
+                const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+                if (returnTo) navigate(returnTo);
+                else navigate(-1);
+              }}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2 text-sm"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to Dashboard
+              {(location.state as { returnTo?: string } | null)?.returnTo ? 'Back to Target Audience' : 'Back to Dashboard'}
             </button>
             <button
               onClick={() => navigate(`${basePath}/student-analytics`)}
