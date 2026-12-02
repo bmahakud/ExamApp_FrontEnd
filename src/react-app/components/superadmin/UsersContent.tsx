@@ -1,6 +1,11 @@
 import { useState, useEffect } from "react";
 import { api, getErrorMessage } from "../../hooks/useApi";
 import { useAuthContext } from "../../contexts/AuthContext";
+import {
+  validateUserPasswordInput,
+  resolveCreatedCredentials,
+  ResolvedCreatedCredentials,
+} from "../../utils/userPasswordUtils";
 import { toast } from "react-toastify";
 import {
   UserPlus,
@@ -71,7 +76,7 @@ const UsersContent = () => {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showAssignCenterModal, setShowAssignCenterModal] = useState(false);
   const [showCredentialsModal, setShowCredentialsModal] = useState(false);
-  const [userCredentials, setUserCredentials] = useState<{ username: string; password: string } | null>(null);
+  const [userCredentials, setUserCredentials] = useState<ResolvedCreatedCredentials | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<UserData | null>(null);
   const [editingUser, setEditingUser] = useState<UserData | null>(null);
@@ -250,74 +255,55 @@ const UsersContent = () => {
       return;
     }
 
+    if (loading) return;
+
+    const roleLower = newUser.role.toLowerCase();
+    const passwordCheck = validateUserPasswordInput(newUser.password, newUser.password_confirm, {
+      requireManualForRole: roleLower === 'super_admin',
+      roleLabel: 'Super Admin',
+    });
+
+    if (!passwordCheck.valid) {
+      setError(passwordCheck.error || "Invalid password input");
+      return;
+    }
+
+    const isManualPassword = passwordCheck.mode === 'manual';
+    const passwordPayload = isManualPassword
+      ? { password: newUser.password, password_confirm: newUser.password_confirm }
+      : {};
+
     try {
       setError("");
       setLoading(true);
 
       const fullName = `${newUser.first_name} ${newUser.last_name}`.trim();
       let response;
-      let endpoint = '';
-      let useAutoGeneration = false;
-      let requiresPassword = false;
-
-      // Determine if this role requires password or uses auto-generation
-      const roleLower = newUser.role.toLowerCase();
-      if (roleLower === 'super_admin') {
-        requiresPassword = true;
-      } else {
-        useAutoGeneration = true;
-      }
-
-      // Validate password for roles that require it
-      if (requiresPassword) {
-        if (!newUser.password) {
-          setError("Password is required for this role");
-          setLoading(false);
-          return;
-        }
-        if (newUser.password !== newUser.password_confirm) {
-          setError("Passwords do not match");
-          setLoading(false);
-          return;
-        }
-      }
 
       // Use appropriate endpoint based on role
       switch (roleLower) {
-        case 'admin':
-          // For admin, use registration endpoint with auto-generated credentials
-          const adminUsername = newUser.username || `ADM-${newUser.email.split('@')[0]}`;
-          const adminPassword = newUser.password || `Admin@${new Date().getFullYear()}`;
-
-          // Build payload with center_id if selected
-          const adminPayload: any = {
-            username: adminUsername,
+        case 'admin': {
+          const adminPayload: Record<string, unknown> = {
+            ...(newUser.username ? { username: newUser.username } : {}),
             email: newUser.email,
-            password: adminPassword,
-            password_confirm: adminPassword,
             first_name: newUser.first_name,
             last_name: newUser.last_name,
             role: 'admin',
-            institute_id: instituteId
+            institute_id: instituteId,
+            ...(selectedCenterId ? { center_id: selectedCenterId } : {}),
+            ...passwordPayload,
           };
 
-          // Include center_id directly in registration if selected
-          if (selectedCenterId) {
-            adminPayload.center_id = selectedCenterId;
-          }
+          response = await api.post('/auth/users/', adminPayload);
 
-          response = await api.post('/auth/register/', adminPayload);
-
-          // If center assignment failed in registration, try update endpoint
-          if (selectedCenterId && response.data.id && !response.data.center_id) {
+          // If center assignment was not applied directly, try update endpoint
+          if (selectedCenterId && response.data?.id && !response.data?.center_id) {
             try {
-              // Try PATCH to update user with center_id
               await api.patch(`/auth/users/${response.data.id}/`, {
                 center_id: selectedCenterId
               });
             } catch (centerError) {
               console.error('Failed to assign center via update:', centerError);
-              // Try alternative endpoint
               try {
                 await api.post('/auth/assign-center/', {
                   user_id: response.data.id,
@@ -328,67 +314,47 @@ const UsersContent = () => {
               }
             }
           }
-
-          // Set credentials for display
-          response.data = {
-            ...response.data,
-            username: adminUsername,
-            password: adminPassword
-          };
-          useAutoGeneration = true;
           break;
+        }
 
         case 'teacher':
-          endpoint = '/timetable/superadmin/teachers/create/';
-          response = await api.post(endpoint, {
+          response = await api.post('/timetable/superadmin/teachers/create/', {
             center_id: selectedCenterId || undefined,
             name: fullName,
             email: newUser.email,
             phone_number: newUser.phone_number || '',
             employee_id: newUser.employee_id || '',
             subjects: newUser.subjects || 'General',
+            ...passwordPayload,
           });
           break;
 
         case 'staff':
-          endpoint = '/timetable/superadmin/staff/create/';
-          response = await api.post(endpoint, {
+          response = await api.post('/timetable/superadmin/staff/create/', {
             center_name: selectedCenterId || undefined,
             center_id: selectedCenterId || undefined,
             name: fullName,
             email: newUser.email,
             phone_number: newUser.phone_number || '',
+            ...passwordPayload,
           });
           break;
 
-        case 'student':
-          // For students, use registration endpoint with auto-generated username
-          const autoUsername = newUser.username || `STU-${newUser.email.split('@')[0]}`;
-          // Always generate a unique random password for students
-          const randomSuffix = Math.random().toString(36).slice(-6).toUpperCase();
-          const autoPassword = `Stu@${randomSuffix}${new Date().getFullYear().toString().slice(-2)}`;
-
-          // Build payload with center_id if selected
-          const studentPayload: any = {
-            username: autoUsername,
+        case 'student': {
+          const studentPayload: Record<string, unknown> = {
+            ...(newUser.username ? { username: newUser.username } : {}),
             email: newUser.email,
-            password: autoPassword,
-            password_confirm: autoPassword,
             first_name: newUser.first_name,
             last_name: newUser.last_name,
             role: 'student',
-            institute_id: instituteId
+            institute_id: instituteId,
+            ...(selectedCenterId ? { center_id: selectedCenterId } : {}),
+            ...passwordPayload,
           };
 
-          // Include center_id directly in registration if selected
-          if (selectedCenterId) {
-            studentPayload.center_id = selectedCenterId;
-          }
+          response = await api.post('/auth/users/', studentPayload);
 
-          response = await api.post('/auth/register/', studentPayload);
-
-          // Additional safety check to ensure center assignment (similar to admin case)
-          if (selectedCenterId && response.data.id && !response.data.center_id) {
+          if (selectedCenterId && response.data?.id && !response.data?.center_id) {
             try {
               await api.patch(`/auth/users/${response.data.id}/`, {
                 center_id: selectedCenterId
@@ -397,19 +363,10 @@ const UsersContent = () => {
               console.error('Failed to assign center to student via update:', centerError);
             }
           }
-
-          // Set credentials for display
-          response.data = {
-            ...response.data,
-            username: autoUsername,
-            password: autoPassword
-          };
-          useAutoGeneration = true;
           break;
+        }
 
         case 'super_admin':
-        default:
-          // For super_admin, use registration endpoint with provided password
           response = await api.post('/auth/register/', {
             username: newUser.username || newUser.email.split('@')[0],
             email: newUser.email,
@@ -421,7 +378,26 @@ const UsersContent = () => {
             institute_id: instituteId
           });
           break;
+
+        default:
+          response = await api.post('/auth/users/', {
+            ...(newUser.username ? { username: newUser.username } : {}),
+            email: newUser.email,
+            first_name: newUser.first_name,
+            last_name: newUser.last_name,
+            role: roleLower,
+            institute_id: instituteId,
+            ...(selectedCenterId ? { center_id: selectedCenterId } : {}),
+            ...passwordPayload,
+          });
+          break;
       }
+
+      const resolvedCredentials = resolveCreatedCredentials(response?.data, passwordCheck.mode, {
+        username: newUser.username || undefined,
+        role: roleLower,
+        name: fullName,
+      });
 
       setShowAddUserModal(false);
       setNewUser({
@@ -438,14 +414,16 @@ const UsersContent = () => {
       });
       setSelectedCenterId("");
       setCurrentPage(1);
-      await fetchUsers();
 
-      // Show credentials if they were auto-generated
-      if (useAutoGeneration && response?.data?.username && response?.data?.password) {
-        setUserCredentials({
-          username: response.data.username,
-          password: response.data.password
-        });
+      try {
+        await fetchUsers();
+      } catch (refreshError) {
+        console.error("User created, but failed to refresh list:", refreshError);
+        toast.warn("User created, but failed to refresh the user list. Please reload.");
+      }
+
+      if (resolvedCredentials.username || resolvedCredentials.password || !resolvedCredentials.passwordGenerated) {
+        setUserCredentials(resolvedCredentials);
         setShowCredentialsModal(true);
       } else {
         toast.success("User added successfully!");
@@ -1523,13 +1501,13 @@ const UsersContent = () => {
       {showAddUserModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto" onLoad={() => fetchCenters()}>
           <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setShowAddUserModal(false)}></div>
+            <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => { if (!loading) { setShowAddUserModal(false); setError(""); setNewUser({ username: "", email: "", password: "", password_confirm: "", first_name: "", last_name: "", role: "student", phone_number: "", employee_id: "", subjects: "General" }); setSelectedCenterId(""); } }}></div>
 
             <div className="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg">
               <div className="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold leading-6 text-gray-900">Add New User</h3>
-                  <button onClick={() => setShowAddUserModal(false)} className="text-gray-400 hover:text-gray-500">
+                  <button type="button" onClick={() => { if (!loading) { setShowAddUserModal(false); setError(""); setNewUser({ username: "", email: "", password: "", password_confirm: "", first_name: "", last_name: "", role: "student", phone_number: "", employee_id: "", subjects: "General" }); setSelectedCenterId(""); } }} className="text-gray-400 hover:text-gray-500">
                     <X className="h-6 w-6" />
                   </button>
                 </div>
@@ -1606,28 +1584,35 @@ const UsersContent = () => {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700">
-                      Password {newUser.role === 'super_admin' ? '*' : <span className="text-xs text-gray-500">(Optional - will be auto-generated)</span>}
+                      Password {newUser.role === 'super_admin' ? '*' : <span className="text-xs text-gray-500">(Optional — leave both blank for system password)</span>}
                     </label>
                     <input
                       type="password"
                       value={newUser.password}
                       onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
                       className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
-                      placeholder={newUser.role === 'super_admin' ? "Enter password" : "Leave empty for auto-generation"}
+                      placeholder={newUser.role === 'super_admin' ? "Enter password (min 8 chars)" : "Leave empty for system-generated password"}
                     />
                   </div>
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700">
-                      Confirm Password {newUser.role === 'super_admin' ? '*' : <span className="text-xs text-gray-500">(If password provided)</span>}
+                      Confirm Password {newUser.role === 'super_admin' ? '*' : <span className="text-xs text-gray-500">(Required if password entered)</span>}
                     </label>
                     <input
                       type="password"
                       value={newUser.password_confirm}
                       onChange={(e) => setNewUser({ ...newUser, password_confirm: e.target.value })}
                       className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
-                      placeholder={newUser.role === 'super_admin' ? "Confirm password" : "Confirm password if provided"}
+                      placeholder={newUser.role === 'super_admin' ? "Confirm password" : "Confirm individual password"}
                     />
+                    {newUser.role !== 'super_admin' && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        {newUser.password.length === 0 && newUser.password_confirm.length === 0
+                          ? "Mode: System-generated password (backend will create one)."
+                          : "Mode: Individual password (exact entered password will be set)."}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1706,14 +1691,16 @@ const UsersContent = () => {
                 <button
                   type="button"
                   onClick={handleAddUser}
-                  className="inline-flex w-full justify-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 sm:ml-3 sm:w-auto"
+                  disabled={loading}
+                  className="inline-flex w-full justify-center rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed sm:ml-3 sm:w-auto"
                 >
-                  Add User
+                  {loading ? "Creating..." : "Add User"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowAddUserModal(false)}
-                  className="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:mt-0 sm:w-auto"
+                  onClick={() => { if (!loading) { setShowAddUserModal(false); setError(""); setNewUser({ username: "", email: "", password: "", password_confirm: "", first_name: "", last_name: "", role: "student", phone_number: "", employee_id: "", subjects: "General" }); setSelectedCenterId(""); } }}
+                  disabled={loading}
+                  className="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 disabled:opacity-60 sm:mt-0 sm:w-auto"
                 >
                   Cancel
                 </button>
@@ -1788,29 +1775,44 @@ const UsersContent = () => {
                     </div>
 
                     {/* Password */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 mb-1">
-                        Password
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 bg-gray-50 border border-gray-200 rounded-md px-3 py-2.5">
-                          <p className="text-sm font-mono font-semibold text-gray-900">
-                            {userCredentials.password}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => copyToClipboard(userCredentials.password, 'password')}
-                          className="flex-shrink-0 p-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-md transition-colors"
-                          title="Copy password"
-                        >
-                          {copiedField === 'password' ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                        </button>
+                    {userCredentials.passwordGenerated ? (
+                      <div>
+                        <label className="block text-xs font-medium text-gray-500 mb-1">
+                          System-Generated Password (One-Time)
+                        </label>
+                        {userCredentials.password ? (
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 bg-gray-50 border border-gray-200 rounded-md px-3 py-2.5">
+                              <p className="text-sm font-mono font-semibold text-gray-900">
+                                {userCredentials.password}
+                              </p>
+                            </div>
+                            <button
+                              onClick={() => copyToClipboard(userCredentials.password!, 'password')}
+                              className="flex-shrink-0 p-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-md transition-colors"
+                              title="Copy password"
+                            >
+                              {copiedField === 'password' ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <Copy className="h-4 w-4" />
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="bg-amber-50 border border-amber-200 rounded-md px-3 py-2.5 text-xs text-amber-800">
+                            System password was generated by the server and delivered via the configured notification channel.
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    ) : (
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2.5">
+                        <p className="text-xs font-semibold text-emerald-800">Individual Password Configured</p>
+                        <p className="text-xs text-emerald-700 mt-0.5">
+                          This account was created with the individual password you entered.
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-4 rounded-md bg-blue-50 border border-blue-200 p-3">

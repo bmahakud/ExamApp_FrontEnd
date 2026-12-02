@@ -303,10 +303,10 @@ export default function StudentExamList() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
 
       {/* Filters Bar */}
-      <div className="w-full px-4 py-4 bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+      <div className="w-full px-4 py-4 bg-white border-b border-slate-200 shadow-sm">
         <div className="flex flex-col md:flex-row gap-4">
           {/* Search */}
           <div className="flex-1">

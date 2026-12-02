@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router';
 import { toast } from "react-toastify";
 import {
@@ -88,7 +89,8 @@ export default function ExamManagement() {
   const [deleting, setDeleting] = useState<number | null>(null);
   const [shareExam, setShareExam] = useState<Exam | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
-  const dropdownRefs = useRef<{ [key: number]: HTMLDivElement | null }>({});
+  const dropdownRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const menuRef = useRef<HTMLDivElement>(null);
   const copyFeedbackTimeout = useRef<number | null>(null);
 
   // Data for filters
@@ -121,24 +123,111 @@ export default function ExamManagement() {
     };
   }, []);
 
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      const isClickInsideAnyDropdown = Object.values(dropdownRefs.current).some(ref =>
-        ref && ref.contains(target)
-      );
+  const openMenuExam = !loading && exams.some(({ id }) => id === openDropdown) ? openDropdown : null;
 
-      if (!isClickInsideAnyDropdown) {
+  useLayoutEffect(() => {
+    if (openDropdown === null) return;
+    const trigger = dropdownRefs.current[openDropdown];
+    const menu = menuRef.current;
+    if (!trigger || !menu || openMenuExam === null) {
+      setOpenDropdown(null);
+      return;
+    }
+
+    const stickyTabs = trigger.closest('[data-exam-hub]')?.querySelector('[data-exam-hub-sticky-tabs]');
+    const update = () => {
+      const root = document.documentElement;
+      const viewport = window.visualViewport;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportRight = viewportLeft + Math.min(root.clientWidth, viewport?.width ?? root.clientWidth);
+      const viewportBottom = viewportTop + Math.min(root.clientHeight, viewport?.height ?? root.clientHeight);
+      const rect = trigger.getBoundingClientRect();
+      let left = Math.max(rect.left, viewportLeft);
+      let right = Math.min(rect.right, viewportRight);
+      let top = Math.max(rect.top, viewportTop);
+      let bottom = Math.min(rect.bottom, viewportBottom);
+
+      for (let parent = trigger.parentElement; parent && parent !== root; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const bounds = parent.getBoundingClientRect();
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, bounds.left + parent.clientLeft);
+          right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, bounds.top + parent.clientTop);
+          bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+        }
+      }
+
+      const bar = stickyTabs?.getBoundingClientRect();
+      if (!trigger.isConnected || right <= left || bottom <= top ||
+        (bar && bar.left <= left && bar.right >= right && bar.top <= top && bar.bottom >= bottom)) {
+        menu.style.visibility = 'hidden';
+        setOpenDropdown(null);
+        return;
+      }
+
+      const margin = 8;
+      const gap = 4;
+      menu.style.maxWidth = `${Math.max(0, viewportRight - viewportLeft - 2 * margin)}px`;
+      menu.style.maxHeight = `${Math.max(0, viewportBottom - viewportTop - 2 * margin)}px`;
+      const { width, height } = menu.getBoundingClientRect();
+      const below = viewportBottom - margin - bottom - gap;
+      const above = top - viewportTop - margin - gap;
+      const proposedTop = below < height && above > below ? top - gap - height : bottom + gap;
+      menu.style.top = `${Math.max(viewportTop + margin, Math.min(proposedTop, viewportBottom - margin - height))}px`;
+      menu.style.left = `${Math.max(viewportLeft + margin, Math.min(right - width, viewportRight - margin - width))}px`;
+      menu.style.visibility = 'visible';
+    };
+
+    update();
+    if (menu.style.visibility === 'visible') menu.querySelector('button')?.focus({ preventScroll: true });
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !trigger.contains(event.target) && !menu.contains(event.target)) {
         setOpenDropdown(null);
       }
     };
-
-    document.addEventListener('mousedown', handleClickOutside);
+    const observer = new ResizeObserver(update);
+    observer.observe(menu);
+    observer.observe(trigger);
+    if (stickyTabs) observer.observe(stickyTabs);
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    document.addEventListener('pointerdown', outside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      observer.disconnect();
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+      document.removeEventListener('pointerdown', outside);
     };
-  }, []);
+  }, [openDropdown, openMenuExam]);
+
+  const handleMenuKey = (event: React.KeyboardEvent<HTMLDivElement>, examId: number) => {
+    const items = Array.from(event.currentTarget.querySelectorAll('button'));
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault();
+      setOpenDropdown(null);
+      dropdownRefs.current[examId]?.focus({ preventScroll: true });
+      return;
+    }
+    const next: Record<string, number> = {
+      ArrowDown: (index + 1) % items.length,
+      ArrowUp: (index + items.length - 1) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    };
+    if (typeof next[event.key] !== 'number') return;
+    event.preventDefault();
+    items[next[event.key]]?.focus();
+  };
 
   const fetchCenters = async () => {
     try {
@@ -396,7 +485,7 @@ export default function ExamManagement() {
     <div className="min-h-screen bg-slate-50">
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
             {showSelectionMode ? (
               <h1 className="text-2xl font-bold text-slate-900">Select Exams</h1>
@@ -719,13 +808,13 @@ export default function ExamManagement() {
                     <Settings className="w-4 h-4" />
                     Manage Exam
                   </Link>
-                  <div
-                    className="relative"
-                    ref={(el) => {
-                      dropdownRefs.current[exam.id] = el;
-                    }}
-                  >
+                  <div className="relative">
                     <button
+                      type="button"
+                      ref={(el) => { dropdownRefs.current[exam.id] = el; }}
+                      aria-label={`Actions for ${exam.title}`}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenuExam === exam.id}
                       onClick={() => toggleDropdown(exam.id)}
                       className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
                     >
@@ -733,12 +822,20 @@ export default function ExamManagement() {
                     </button>
 
                     {/* Dropdown Menu */}
-                    {openDropdown === exam.id && (
-                      <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-10">
+                    {openMenuExam === exam.id && createPortal(
+                      <div
+                        ref={menuRef}
+                        role="menu"
+                        aria-label={`Actions for ${exam.title}`}
+                        onKeyDown={(event) => handleMenuKey(event, exam.id)}
+                        className="fixed invisible z-50 w-48 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg"
+                      >
                         <div className="py-1">
                           {canShareExam && (
                             <>
                               <button
+                                role="menuitem"
+                                type="button"
                                 onClick={() => {
                                   setShareExam(exam);
                                   setOpenDropdown(null);
@@ -749,6 +846,8 @@ export default function ExamManagement() {
                                 View Public Link
                               </button>
                               <button
+                                role="menuitem"
+                                type="button"
                                 onClick={async () => {
                                   setOpenDropdown(null);
                                   await handleCopyExamLink(exam);
@@ -763,6 +862,8 @@ export default function ExamManagement() {
                           )}
                           {exam.status === 'draft' && (
                             <button
+                              role="menuitem"
+                              type="button"
                               onClick={() => {
                                 handlePublishExam(exam.id);
                                 setOpenDropdown(null);
@@ -774,6 +875,8 @@ export default function ExamManagement() {
                             </button>
                           )}
                           <button
+                            role="menuitem"
+                            type="button"
                             onClick={() => {
                               setDeleteConfirm(exam.id);
                               setOpenDropdown(null);
@@ -784,7 +887,8 @@ export default function ExamManagement() {
                             Delete Exam
                           </button>
                         </div>
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
                 </div>

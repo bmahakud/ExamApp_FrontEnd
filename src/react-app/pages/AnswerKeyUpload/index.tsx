@@ -33,7 +33,9 @@ interface AnswerKeyRow {
     question_number: number;
     subject?: string;
     extracted_answer: string;
+    extracted_answer_text?: string | null;
     current_answer: string;
+    current_answer_text?: string | null;
     match_status: 'matched' | 'unmatched';
     matched_question_id: number | null;
     review_flags?: string[];
@@ -578,6 +580,15 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
 
     const isUnmatched = row.match_status === 'unmatched';
     const hasMath = (val: string) => /\$|\\/.test(val || '');
+    const currentAnswerText = row.current_answer_text?.trim();
+    const extractedAnswerText = draft.trim() === row.extracted_answer.trim()
+        ? row.extracted_answer_text?.trim()
+        : undefined;
+    const currentAnswer = row.current_answer?.trim();
+    const isOptionLabel = /^(?:[a-z]|option\s+(?:[a-z]|\d+))$/i.test(currentAnswer ?? '');
+    const savedAnswerText = currentAnswerText || (isOptionLabel ? undefined : currentAnswer);
+    const canPreviewExtractedText = !currentAnswer && !row.skip && !isUnmatched;
+    const displayedCurrentAnswer = savedAnswerText || (canPreviewExtractedText ? extractedAnswerText : undefined);
 
     return (
         <tr className={`${isUnmatched ? 'bg-amber-50/40' : ''} ${row.skip ? 'opacity-50' : ''}`}>
@@ -588,9 +599,9 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
                 )}
             </td>
             <td className="px-4 py-3 text-slate-600">
-                {row.current_answer ? (
-                    <div className="line-clamp-3">
-                        <LaTeXRenderer content={row.current_answer} inline />
+                {displayedCurrentAnswer ? (
+                    <div className="break-words">
+                        <LaTeXRenderer content={displayedCurrentAnswer} inline />
                     </div>
                 ) : (
                     <span className="text-slate-400 italic">empty</span>
@@ -617,11 +628,12 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
                         {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
                         {justSaved && !saving && <CheckCircle className="h-3.5 w-3.5 text-green-500" />}
                     </div>
-                    {draft.trim() && (hasMath(draft) || !isFocused) && (
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1">
+                    {((draft.trim() && (hasMath(draft) || !isFocused)) || extractedAnswerText) && (
+                        <div className="flex items-baseline gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1">
                             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Preview:</span>
-                            <div className="font-sans text-slate-800">
-                                <LaTeXRenderer content={draft} inline />
+                            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 break-words font-sans text-slate-800">
+                                {draft.trim() && <LaTeXRenderer content={draft} inline />}
+                                {extractedAnswerText && <LaTeXRenderer content={extractedAnswerText} inline />}
                             </div>
                         </div>
                     )}

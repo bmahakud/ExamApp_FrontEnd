@@ -1,3 +1,4 @@
+import ExamExpiryNotice from '../components/ExamExpiryNotice';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import {
@@ -92,6 +93,15 @@ const SecureExamView: React.FC = () => {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Map<number, Answer>>(new Map());
+  const answersRef = useRef(answers);
+  const submissionInFlightRef = useRef(false);
+  const expiredRef = useRef(false);
+  const [expiryStatus, setExpiryStatus] = useState<'submitting' | 'confirmed' | 'unconfirmed' | null>(null);
+
+  const updateAnswers = (updated: Map<number, Answer>) => {
+    answersRef.current = updated;
+    setAnswers(updated);
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [timeRemaining, setTimeRemaining] = useState(0);
@@ -176,7 +186,7 @@ const SecureExamView: React.FC = () => {
 
   // Timer effect
   useEffect(() => {
-    if (!examAttempt) return;
+    if (!examAttempt || loading || expiryStatus) return;
 
     const calculateTime = () => {
       const now = new Date();
@@ -188,14 +198,14 @@ const SecureExamView: React.FC = () => {
       const remainingByDuration = (examAttempt.exam.duration_minutes * 60) - elapsed;
 
       // Calculate remaining time based on absolute exam end date
-      const remainingByEndDate = Math.floor((endTime.getTime() - now.getTime()) / 1000);
+      const remainingByEndDate = Math.ceil((endTime.getTime() - now.getTime()) / 1000);
 
       // Use the stricter (smaller) remaining time
       const remaining = Math.min(remainingByDuration, remainingByEndDate);
 
       if (remaining <= 0) {
         setTimeRemaining(0);
-        handleTimerExpiry(); // Timer naturally expired - show results immediately
+        void handleSubmit(false);
         return false; // Should stop the interval
       }
 
@@ -213,16 +223,17 @@ const SecureExamView: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [examAttempt]);
+  }, [examAttempt, loading, expiryStatus, attemptId]);
 
   // Auto-save effect
   useEffect(() => {
+    if (!attemptId) return;
     const interval = setInterval(() => {
       autoSaveAnswers();
     }, 30000); // Auto-save every 30 seconds
 
     return () => clearInterval(interval);
-  }, [answers]);
+  }, [attemptId]);
 
 
   // Listen for new violations and show toast
@@ -320,6 +331,15 @@ const SecureExamView: React.FC = () => {
       const attemptResponse = await api.get(attemptEndpoint);
       const attemptData = attemptResponse.data;
       console.log('✅ API RESPONSE #1:', JSON.stringify(attemptData, null, 2));
+      if (attemptData.status === 'auto_submitted') {
+        confirmExpiry();
+        setLoading(false);
+        return;
+      }
+      if (attemptData.status === 'submitted') {
+        navigate(`/exam-results/${attemptId}`, { replace: true });
+        return;
+      }
       setExamAttempt(attemptData);
 
       console.log('==== EXAM ATTEMPT LOADED ====');
@@ -488,7 +508,7 @@ const SecureExamView: React.FC = () => {
         Object.entries(attemptData.answers).forEach(([questionId, answer]: [string, any]) => {
           existingAnswers.set(parseInt(questionId, 10), answer);
         });
-        setAnswers(existingAnswers);
+        updateAnswers(existingAnswers);
       }
 
       setLoading(false);
@@ -499,24 +519,13 @@ const SecureExamView: React.FC = () => {
   };
 
   const autoSaveAnswers = async () => {
-    if (answers.size === 0) return;
+    if (!attemptId || expiredRef.current || submissionInFlightRef.current || !answersRef.current.size) return;
 
     setAutoSaveStatus('saving');
     try {
-      const answersObject = Object.fromEntries(answers);
-      const autoSaveEndpoint = `/exams/attempts/${attemptId}/auto-save/`;
-
-      console.log('🔵 API CALL (AUTO-SAVE): POST', autoSaveEndpoint);
-      console.log('💾 Auto-save payload:', {
-        totalAnswers: answers.size,
-        answers: answersObject
-      });
-
-      await api.post(autoSaveEndpoint, {
-        answers: answersObject
-      });
-
-      console.log('✅ Auto-save successful');
+      await api.post(`/exams/attempts/${attemptId}/auto-save/`, {
+        answers: Object.fromEntries(answersRef.current),
+      }, { timeout: 20_000 });
       setAutoSaveStatus('saved');
     } catch (error: any) {
       console.error('❌ Auto-save failed:', error);
@@ -525,7 +534,8 @@ const SecureExamView: React.FC = () => {
   };
 
   const handleAnswerChange = (questionId: number, answer: string | string[]) => {
-    const currentAnswer = answers.get(questionId) || {
+    if (expiredRef.current) return;
+    const currentAnswer = answersRef.current.get(questionId) || {
       question_id: questionId,
       answer: '',
       is_flagged: false,
@@ -544,21 +554,22 @@ const SecureExamView: React.FC = () => {
       previousAnswer: currentAnswer.answer
     });
 
-    setAnswers(prev => new Map(prev.set(questionId, newAnswer)));
+    updateAnswers(new Map(answersRef.current).set(questionId, newAnswer));
   };
 
   const handleFlagToggle = (questionId: number) => {
-    const currentAnswer = answers.get(questionId) || {
+    if (expiredRef.current) return;
+    const currentAnswer = answersRef.current.get(questionId) || {
       question_id: questionId,
       answer: '',
       is_flagged: false,
       time_spent: 0
     };
 
-    setAnswers(prev => new Map(prev.set(questionId, {
+    updateAnswers(new Map(answersRef.current).set(questionId, {
       ...currentAnswer,
       is_flagged: !currentAnswer.is_flagged
-    })));
+    }));
   };
 
   const handleQuestionNavigation = (index: number) => {
@@ -572,58 +583,60 @@ const SecureExamView: React.FC = () => {
   const handleCameraStatusChange = useCallback((payload: CameraStatusPayload) => {
     // Camera status changes disabled - no action taken
   }, []);
-  }, [logViolation, webcamRequired]);
 
   const handleViolationAcknowledged = () => {
     setShowViolationWarning(false);
     setCurrentViolation(null);
   };
 
-  const handleSubmit = async (isEarlySubmission = true) => {
-    if (isSubmitting) return;
+  const confirmExpiry = () => {
+    expiredRef.current = true;
+    setExpiryStatus('confirmed');
+  };
 
+  const handleSubmit = async (isEarlySubmission = true) => {
+    const timerExpired = !isEarlySubmission;
+    if (!attemptId || expiredRef.current) return;
+    if (timerExpired) {
+      expiredRef.current = true;
+      setExpiryStatus('submitting');
+    }
+    if (submissionInFlightRef.current) return;
+
+    submissionInFlightRef.current = true;
     setIsSubmitting(true);
     try {
-      const submissionData = {
-        attempt_id: parseInt(attemptId!),
-        answers: Object.fromEntries(answers),
-        is_early_submission: isEarlySubmission
-      };
-
-      const submitEndpoint = '/exams/submit-exam/';
-      console.log('🔵 API CALL (SUBMIT): POST', submitEndpoint);
-      console.log('📤 Submission payload:', {
-        attemptId: attemptId,
-        totalAnswers: answers.size,
-        isEarlySubmission: isEarlySubmission,
-        submissionData: submissionData
-      });
-
-      const response = await api.post(submitEndpoint, submissionData);
-
-      console.log('✅ Submission successful!');
-      console.log('📥 Submission response:', JSON.stringify(response.data, null, 2));
-
-      // Navigate to results with submission type info
-      navigate(`/exam-results/${attemptId}?early=${isEarlySubmission}`);
+      await api.post('/exams/submit-exam/', {
+        attempt_id: Number(attemptId),
+        answers: Object.fromEntries(answersRef.current),
+        is_early_submission: !timerExpired,
+      }, { timeout: 30_000 });
+      if (expiredRef.current) confirmExpiry();
+      else navigate(`/exam-results/${attemptId}?early=${isEarlySubmission}`);
     } catch (error: any) {
-      console.error('❌ Submission failed:', error);
-      console.error('Error response:', error.response?.data);
-      setError(getErrorMessage(error, 'Failed to submit exam'));
+      if (error.response?.data?.code === 'exam_time_expired') {
+        confirmExpiry();
+      } else if (expiredRef.current) {
+        try {
+          const { data } = await api.get(`/exams/attempts/${attemptId}/`, { timeout: 10_000 });
+          if (data.status === 'submitted' || data.status === 'auto_submitted') {
+            confirmExpiry();
+            return;
+          }
+        } catch (statusError) {
+          console.error('Could not verify exam submission:', statusError);
+        }
+        setExpiryStatus(status => status === 'confirmed' ? status : 'unconfirmed');
+      } else {
+        setError(getErrorMessage(error, 'Failed to submit exam'));
+      }
     } finally {
+      submissionInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
 
-  const handleAutoSubmit = async () => {
-    // Auto-submit due to violations is an early submission (exam time not completed)
-    await handleSubmit(true);
-  };
-
-  const handleTimerExpiry = async () => {
-    // Timer expiry means exam time naturally completed - NOT an early submission
-    await handleSubmit(false);
-  };
+  const handleAutoSubmit = () => handleSubmit(true);
 
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
@@ -661,6 +674,15 @@ const SecureExamView: React.FC = () => {
       default: return 'bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600';
     }
   };
+
+  if (expiryStatus) {
+    return (
+      <ExamExpiryNotice
+        status={expiryStatus}
+        onViewResults={() => navigate(`/exam-results/${attemptId}`, { replace: true })}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -1325,4 +1347,7 @@ const SecureExamView: React.FC = () => {
   );
 };
 
-export default SecureExamView;
+export default function SecureExamViewPage() {
+  const { attemptId } = useParams();
+  return <SecureExamView key={attemptId} />;
+}
