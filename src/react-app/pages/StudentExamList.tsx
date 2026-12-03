@@ -640,7 +640,7 @@ export default function StudentExamList() {
                   <div className="flex gap-2">
                     {getActionButton(exam)}
                     <button
-                      onClick={() => navigate(`/student-analytics/${exam.id}`)}
+                      onClick={() => navigate(exam.attempt_id ? `/student-analytics/${exam.attempt_id}` : '/student-analytics')}
                       className="p-2 border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
                       title="View Analytics"
                     >

@@ -17,6 +17,7 @@ import {
   TrendingUp,
   AlertCircle,
 } from 'lucide-react';
+import { Pagination } from '../components/common/Pagination';
 import { api } from '@/react-app/hooks/useApi';
 
 interface StudentResult {
@@ -104,6 +105,8 @@ export default function ExamResultsAnalyticsEnhanced() {
   const [analyticsData, setAnalyticsData] = useState<AnalyticsResponse | null>(null);
   const [aiInsights, setAiInsights] = useState<any>(null);
 
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'submitted_at' | 'score' | 'percentage' | 'time_spent'>('submitted_at');
   const [sortOrder] = useState<'asc' | 'desc'>('desc');
@@ -119,7 +122,7 @@ export default function ExamResultsAnalyticsEnhanced() {
   useEffect(() => {
     if (!examId) return;
     loadResults();
-  }, [examId, searchTerm, sortBy, sortOrder, statusFilter]);
+  }, [examId, searchTerm, sortBy, sortOrder, statusFilter, page]);
 
   useEffect(() => {
     if (!examId) return;
@@ -137,9 +140,12 @@ export default function ExamResultsAnalyticsEnhanced() {
         sort_by: sortBy,
         sort_order: sortOrder,
         status: statusFilter,
+        page: String(page),
+        page_size: String(pageSize),
       });
       const response = await api.get(`/exams/exams/${examId}/results-dashboard/?${params.toString()}`);
-      setResultsData(response.data);
+      const payload = response.data;
+      setResultsData(Array.isArray(payload.results) ? payload : payload.results);
     } catch (err: any) {
       console.error(err);
       setError('Unable to load exam results.');
@@ -313,14 +319,14 @@ export default function ExamResultsAnalyticsEnhanced() {
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                   placeholder="Search name or email"
                   className="w-full rounded-md border border-slate-300 py-2 pl-9 pr-3 text-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                onChange={(e) => { setSortBy(e.target.value as typeof sortBy); setPage(1); }}
                 className="rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="submitted_at">Sort by date</option>
@@ -330,7 +336,7 @@ export default function ExamResultsAnalyticsEnhanced() {
               </select>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
                 className="rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="all">All status</option>
@@ -388,8 +394,8 @@ export default function ExamResultsAnalyticsEnhanced() {
                             {result.phone}
                           </div>
                         </td>
-                        <td className="px-3 py-2">{result.score.toFixed(2)}</td>
-                        <td className="px-3 py-2">{result.percentage.toFixed(1)}%</td>
+                        <td className="px-3 py-2">{result.score == null || !Number.isFinite(Number(result.score)) ? '—' : Number(result.score).toFixed(2)}</td>
+                        <td className="px-3 py-2">{result.percentage == null || !Number.isFinite(Number(result.percentage)) ? '—' : `${Number(result.percentage).toFixed(1)}%`}</td>
                         <td className="px-3 py-2">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3 text-slate-400" />
@@ -413,6 +419,14 @@ export default function ExamResultsAnalyticsEnhanced() {
                   )}
                 </tbody>
               </table>
+            )}
+            {!loadingResults && resultsData && resultsData.total_count > pageSize && (
+              <Pagination
+                currentPage={page}
+                totalCount={resultsData.total_count}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
             )}
           </div>
         </section>

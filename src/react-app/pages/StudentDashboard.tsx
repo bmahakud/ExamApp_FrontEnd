@@ -47,6 +47,7 @@ interface StudentExam {
   title: string;
   exam_title?: string;
   exam_id?: number;
+  attempt_id?: number;
   description?: string;
   start_date: string;
   end_date: string;
@@ -686,7 +687,7 @@ export default function StudentDashboard() {
                                         Details
                                       </button>
                                       <button
-                                        onClick={() => navigate(`/student-analytics/${exam.id}`)}
+                                        onClick={() => navigate(exam.attempt_id ? '/student-analytics/' + exam.attempt_id : '/student-analytics')}
                                         className={`px-4 py-2 rounded-lg transition-colors font-medium flex items-center gap-2 ${isDisqualified
                                           ? 'bg-orange-600 text-white hover:bg-orange-700'
                                           : 'bg-purple-600 text-white hover:bg-purple-700'

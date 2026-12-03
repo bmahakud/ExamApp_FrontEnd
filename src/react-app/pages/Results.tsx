@@ -153,9 +153,7 @@ export default function Results() {
         page_size: pageSize
       };
 
-      console.log('Fetching results with params:', params);
       const response = await api.get('/exams/attempts/', { params });
-      console.log('Results response:', response.data);
 
       // Handle different response structures
       let attemptsData = response.data;
@@ -253,24 +251,11 @@ export default function Results() {
     }
   };
 
-  const getAttemptTotalMarks = (attempt: ExamAttempt) => {
-    const score = Number(attempt.score);
-    const pct = Number(attempt.percentage);
-    if (score > 0 && pct > 0) {
-      const computed = Math.round((score * 100) / pct);
-      if (computed > 0) return computed;
-    }
-    return attempt.exam.total_marks;
-  };
+  const getAttemptTotalMarks = (attempt: ExamAttempt) =>
+    typeof attempt.exam === 'object' ? attempt.exam?.total_marks ?? '—' : '—';
 
-  const getAttemptTotalQuestions = (attempt: ExamAttempt) => {
-    const attemptMarks = getAttemptTotalMarks(attempt);
-    if (attemptMarks > 0 && attempt.exam.total_marks > 0 && attemptMarks !== attempt.exam.total_marks) {
-      const computed = Math.round(attempt.exam.total_questions * (attemptMarks / attempt.exam.total_marks));
-      if (computed > 0) return computed;
-    }
-    return attempt.exam.total_questions;
-  };
+  const getAttemptTotalQuestions = (attempt: ExamAttempt) =>
+    typeof attempt.exam === 'object' ? attempt.exam?.total_questions ?? '—' : '—';
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -683,13 +668,13 @@ export default function Results() {
                           <div className="flex-shrink-0 h-10 w-10">
                             <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center shadow-sm">
                               <span className="text-white font-semibold text-sm">
-                                {attempt.student_name.charAt(0).toUpperCase()}
+                                {(attempt.student_name || 'S').charAt(0).toUpperCase()}
                               </span>
                             </div>
                           </div>
                           <div className="ml-4">
                             <div className="text-sm font-semibold text-slate-900">
-                              {attempt.student_name}
+                              {attempt.student_name || 'Unknown Student'}
                             </div>
                             <div className="text-xs text-slate-500">
                               ID: {attempt.student}
@@ -715,10 +700,14 @@ export default function Results() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-semibold text-slate-900">
-                          {attempt.percentage ? `${parseFloat(attempt.percentage).toFixed(1)}%` : '-'}
+                          {attempt.percentage !== null && attempt.percentage !== undefined && String(attempt.percentage).trim() !== '' && Number.isFinite(Number(attempt.percentage))
+                            ? `${Number(attempt.percentage).toFixed(1)}%`
+                            : '—'}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {attempt.score ? `${attempt.score} / ${getAttemptTotalMarks(attempt)}` : 'N/A'}
+                          {attempt.score !== null && attempt.score !== undefined && String(attempt.score).trim() !== '' && Number.isFinite(Number(attempt.score))
+                            ? `${attempt.score} / ${getAttemptTotalMarks(attempt)}`
+                            : 'Pending'}
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-900">
@@ -752,7 +741,10 @@ export default function Results() {
                             <FileText className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => navigate(`${basePath}/exams/${attempt.exam.id}/analytics`)}
+                            onClick={() => {
+                              const targetExamId = typeof attempt.exam === 'object' ? attempt.exam?.id : attempt.exam;
+                              if (Number.isSafeInteger(Number(targetExamId)) && Number(targetExamId) > 0) navigate(`${basePath}/exams/${targetExamId}/analytics`);
+                            }}
                             className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
                             title="View Analytics"
                           >

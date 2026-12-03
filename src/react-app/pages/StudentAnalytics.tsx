@@ -146,9 +146,9 @@ interface Achievement {
 export default function StudentAnalytics() {
   const { user, loading: authLoading } = useAuthContext();
   const navigate = useNavigate();
-  const { examId } = useParams();
+  const { attemptId } = useParams();
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(attemptId ? 'exam' : 'overview');
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [, setExamAnalytics] = useState<ExamAnalytics | null>(null);
   const [weakAreas, setWeakAreas] = useState<WeakArea[]>([]);
@@ -171,7 +171,7 @@ export default function StudentAnalytics() {
       setError('Access denied. Student access required.');
       setLoading(false);
     }
-  }, [activeTab, examId, user, authLoading]);
+  }, [activeTab, attemptId, user, authLoading]);
 
   const loadAnalyticsData = async () => {
     try {
@@ -191,9 +191,9 @@ export default function StudentAnalytics() {
         const response = await api.get('/exams/student-analytics/overview/');
         console.log('Overview response:', response.data);
         setOverview(response.data);
-      } else if (activeTab === 'exam' && examId) {
-        console.log('Fetching exam analytics for:', examId);
-        const response = await api.get(`/exams/student-analytics/exam/${examId}/`);
+      } else if (activeTab === 'exam' && attemptId) {
+        console.log('Fetching exam analytics for:', attemptId);
+        const response = await api.get(`/exams/student-analytics/exam/${attemptId}/`);
         setExamAnalytics(response.data);
       } else if (activeTab === 'weak-areas') {
         console.log('Fetching weak areas data...');
@@ -277,7 +277,7 @@ export default function StudentAnalytics() {
             <p>Auth Loading: {authLoading ? 'Yes' : 'No'}</p>
             <p>Token: {localStorage.getItem('access_token') ? 'Present' : 'Missing'}</p>
             <p>Active Tab: {activeTab}</p>
-            <p>Exam ID: {examId || 'None'}</p>
+            <p>Attempt ID: {attemptId || 'None'}</p>
           </div>
           <button
             onClick={loadAnalyticsData}
