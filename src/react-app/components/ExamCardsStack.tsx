@@ -14,7 +14,7 @@ import {
 interface ExamCard {
   id: number;
   title: string;
-  icon: React.ElementType;
+  icon: React.ComponentType<{ className?: string }>;
   gradient: string;
   iconColor: string;
   stats: { label: string; value: string }[];
@@ -109,7 +109,7 @@ function GlassCard({
       transition={{ 
         delay: baseDelay,
         duration: 0.6,
-        type: 'spring',
+        type: 'spring' as const,
         stiffness: 100,
         damping: 15
       }}
@@ -153,7 +153,7 @@ function GlassCard({
             <motion.div
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
-              transition={{ delay: baseDelay + 0.5, type: 'spring' }}
+              transition={{ delay: baseDelay + 0.5, type: 'spring' as const }}
             >
               <CheckCircle className="w-6 h-6 text-emerald-400 drop-shadow-lg" />
             </motion.div>

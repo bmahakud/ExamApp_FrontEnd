@@ -310,7 +310,7 @@ export default function FinalizationStep({
               {Object.entries(summary?.bySubject || {}).map(([subject, count]) => (
                 <div key={subject} className="flex items-center justify-between">
                   <span className="text-sm text-gray-600 capitalize">{subject}</span>
-                  <span className="text-sm font-medium text-gray-900">{count} questions</span>
+                  <span className="text-sm font-medium text-gray-900">{String(count)} questions</span>
                 </div>
               ))}
               {Object.keys(summary?.bySubject || {}).length === 0 && (
@@ -326,7 +326,7 @@ export default function FinalizationStep({
               {Object.entries(summary?.byType || {}).map(([type, count]) => (
                 <div key={type} className="flex items-center justify-between">
                   <span className="text-sm text-gray-600">{type.replace('_', ' ')}</span>
-                  <span className="text-sm font-medium text-gray-900">{count}</span>
+                  <span className="text-sm font-medium text-gray-900">{String(count)}</span>
                 </div>
               ))}
               {Object.keys(summary?.byType || {}).length === 0 && (

@@ -149,7 +149,7 @@ export default function AIChatbot({ isOpen = true, onClose, sessionId }: AIChatb
                         key={idx}
                         className="px-2 py-1 bg-blue-50 text-blue-700 text-xs font-medium rounded-lg border border-blue-200"
                       >
-                        Q{source.id || idx}: {source.title || 'Source'}
+                        Q{(source as { id?: number | string }).id ?? idx}: {source.title || 'Source'}
                       </span>
                     ))}
                   </div>

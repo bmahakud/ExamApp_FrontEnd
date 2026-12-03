@@ -9,22 +9,25 @@ interface CreateSectionModalProps {
   loading?: boolean;
 }
 
+type SectionFormData = Omit<CreateSection, 'marking_scheme'> & {
+  marking_if_correct: number;
+  marking_if_incorrect: number;
+};
+
 export default function CreateSectionModal({ isOpen, onClose, onSave, loading }: CreateSectionModalProps) {
-  const [formData, setFormData] = useState<CreateSection>({
+  const [formData, setFormData] = useState<SectionFormData>({
     name: '',
     question_start: 1,
     question_end: 10,
     min_questions_to_attempt: 5,
     question_type: 'Single Correct MCQ',
-    marking_if_attempted: 0,
     marking_if_correct: 4,
     marking_if_incorrect: -1,
-    marking_in_any_other_case: -1,
   });
 
   const [error, setError] = useState<string | null>(null);
 
-  const handleInputChange = (field: keyof CreateSection, value: string | number) => {
+  const handleInputChange = (field: keyof SectionFormData, value: string | number) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError(null);
   };
@@ -35,7 +38,31 @@ export default function CreateSectionModal({ isOpen, onClose, onSave, loading }:
       return;
     }
 
-    onSave(formData);
+    if (!Number.isFinite(formData.marking_if_correct) || formData.marking_if_correct <= 0) {
+      setError('Marks if correct must be greater than 0');
+      return;
+    }
+
+    if (!Number.isFinite(formData.marking_if_incorrect) || formData.marking_if_incorrect > 0) {
+      setError('Marks if incorrect must be 0 or a negative deduction (e.g. -1, -0.5, 0)');
+      return;
+    }
+
+    const deduction = Math.abs(formData.marking_if_incorrect);
+    if (deduction > formData.marking_if_correct) {
+      setError('Negative deduction cannot exceed marks if correct');
+      return;
+    }
+
+    const negativePercentage = Math.round((deduction / formData.marking_if_correct) * 10000) / 100;
+    const { marking_if_correct, marking_if_incorrect: _i, ...rest } = formData;
+    onSave({
+      ...rest,
+      marking_scheme: {
+        max_marks: marking_if_correct,
+        negative_marking_percentage: negativePercentage,
+      },
+    });
   };
 
   const handleClose = () => {
@@ -45,10 +72,8 @@ export default function CreateSectionModal({ isOpen, onClose, onSave, loading }:
       question_end: 10,
       min_questions_to_attempt: 5,
       question_type: 'Single Correct MCQ',
-      marking_if_attempted: 0,
       marking_if_correct: 4,
       marking_if_incorrect: -1,
-      marking_in_any_other_case: -1,
     });
     setError(null);
     onClose();
@@ -146,52 +171,35 @@ export default function CreateSectionModal({ isOpen, onClose, onSave, loading }:
           </div>
 
           <div>
-            <h3 className="text-lg font-medium text-slate-900 mb-4">Marking Scheme</h3>
+            <h3 className="text-lg font-medium text-slate-900 mb-2">Marking Scheme</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Backend section scoring uses maximum marks and negative marking percentage (separate attempted or other-case rules are not supported by PatternSectionCreateSerializer).
+            </p>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  If Attempted
+                  If Correct *
                 </label>
                 <input
                   type="number"
-                  value={formData.marking_if_attempted}
-                  onChange={(e) => handleInputChange('marking_if_attempted', parseInt(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  If Correct
-                </label>
-                <input
-                  type="number"
+                  step="any"
+                  min="0.01"
                   value={formData.marking_if_correct}
-                  onChange={(e) => handleInputChange('marking_if_correct', parseInt(e.target.value))}
+                  onChange={(e) => handleInputChange('marking_if_correct', parseFloat(e.target.value))}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  If Incorrect
+                  If Incorrect (0 or negative)
                 </label>
                 <input
                   type="number"
+                  step="any"
+                  max="0"
                   value={formData.marking_if_incorrect}
-                  onChange={(e) => handleInputChange('marking_if_incorrect', parseInt(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  In Any Other Case
-                </label>
-                <input
-                  type="number"
-                  value={formData.marking_in_any_other_case}
-                  onChange={(e) => handleInputChange('marking_in_any_other_case', parseInt(e.target.value))}
+                  onChange={(e) => handleInputChange('marking_if_incorrect', parseFloat(e.target.value))}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
               </div>

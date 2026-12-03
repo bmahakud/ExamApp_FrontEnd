@@ -57,6 +57,7 @@ interface ExamAttempt {
     allow_tab_switching: boolean;
     end_date: string;
     shuffle_questions: boolean;
+    shuffle_within_sections?: boolean;
     shuffle_sections: boolean;
     shuffle_subjects: boolean;
     shuffle_options: boolean;
@@ -115,6 +116,8 @@ const SecureExamView: React.FC = () => {
   // Webcam is completely disabled
   const webcamRequired = false;
   const isCameraRequired = false;
+  const cameraStatusInfo: { status: string; error?: string } = { status: 'idle' };
+  const cameraIncidents: ProctoringIncidentPayload[] = [];
 
   // Exam started state - auto-start when component loads
   const [examStarted, setExamStarted] = useState(false);

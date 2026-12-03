@@ -37,9 +37,9 @@ const TrendAnalysis: React.FC<TrendAnalysisProps> = ({
 
   useEffect(() => {
     loadTrendData();
-  }, [timeRange, loadTrendData]);
+  }, [timeRange]);
 
-  const loadTrendData = async () => {
+  async function loadTrendData() {
     try {
       setLoading(true);
       setError(null);
@@ -52,7 +52,7 @@ const TrendAnalysis: React.FC<TrendAnalysisProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [timeRange]);
+  };
 
   const generateMockTrendData = (range: string): TrendData[] => {
     const periods = range === 'week' ? 7 : range === 'month' ? 30 : range === 'quarter' ? 12 : 12;

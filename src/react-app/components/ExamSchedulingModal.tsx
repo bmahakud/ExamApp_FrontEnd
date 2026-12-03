@@ -38,13 +38,6 @@ export default function ExamSchedulingModal({ isOpen, onClose, examId, examTitle
     reschedule_deadline: ''
   });
 
-  useEffect(() => {
-    if (isOpen) {
-      loadTimezones();
-      loadExamScheduleInfo();
-    }
-  }, [isOpen, examId, loadTimezones, loadExamScheduleInfo]);
-
   const loadTimezones = React.useCallback(async () => {
     try {
       const response = await api.get('/exams/timezones/');
@@ -81,6 +74,13 @@ export default function ExamSchedulingModal({ isOpen, onClose, examId, examTitle
       setLoading(false);
     }
   }, [examId]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadTimezones();
+      loadExamScheduleInfo();
+    }
+  }, [isOpen, examId, loadTimezones, loadExamScheduleInfo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

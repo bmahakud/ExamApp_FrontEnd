@@ -5,7 +5,7 @@ import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 interface ModernChartContainerProps {
   loading: boolean;
   error: string | null;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   height?: number | string;
   emptyMessage?: string;
   onRetry?: () => void;

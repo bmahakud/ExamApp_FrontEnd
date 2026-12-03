@@ -137,7 +137,8 @@ const ExamReview: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const filteredDetailedAnswers = React.useMemo(() => {
-    return sortDetailedAnswersByQuestionNumber(reviewData?.detailed_answers);
+    type DetailedAnswerEntry = ExamReviewData['detailed_answers'][string] & { key: string };
+    return sortDetailedAnswersByQuestionNumber<DetailedAnswerEntry>(reviewData?.detailed_answers);
   }, [reviewData]);
 
   useEffect(() => {

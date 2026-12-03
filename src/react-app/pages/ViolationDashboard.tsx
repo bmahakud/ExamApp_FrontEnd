@@ -58,7 +58,7 @@ const ViolationDashboard: React.FC = () => {
   const [filterType, setFilterType] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  const { data, loading: apiLoading, error: apiError } = useApi('/exams/violation-dashboard/');
+  const { data, loading: apiLoading, error: apiError } = useApi<ViolationDashboardData>('/exams/violation-dashboard/');
 
   useEffect(() => {
     if (data) {
