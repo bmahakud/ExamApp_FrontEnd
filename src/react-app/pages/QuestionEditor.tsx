@@ -16,7 +16,7 @@ export default function QuestionEditor() {
     question_type: 'Single Correct MCQ',
     text: '',
     options: ['', '', '', ''],
-    correct_option: '',
+    correct_answer: '',
     solution: '',
   });
 
@@ -38,7 +38,7 @@ export default function QuestionEditor() {
         question_type: existingQuestion.question_type,
         text: existingQuestion.text,
         options: existingQuestion.options ? (Array.isArray(existingQuestion.options) ? existingQuestion.options : JSON.parse(existingQuestion.options)) : ['', '', '', ''],
-        correct_option: existingQuestion.correct_option || '',
+        correct_answer: existingQuestion.correct_answer || '',
         solution: existingQuestion.solution || '',
       });
       
@@ -314,8 +314,8 @@ export default function QuestionEditor() {
               </label>
               <input
                 type="text"
-                value={formData.correct_option}
-                onChange={(e) => handleInputChange('correct_option', e.target.value)}
+                value={formData.correct_answer || ''}
+                onChange={(e) => handleInputChange('correct_answer', e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 placeholder={
                   formData.question_type === 'Single Correct MCQ' 

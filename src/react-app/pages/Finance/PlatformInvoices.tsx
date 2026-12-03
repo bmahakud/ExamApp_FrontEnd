@@ -156,7 +156,7 @@ export default function PlatformInvoices() {
         </div>
     );
 
-    const tabs: { key: Tab; label: string; icon: React.ElementType; count?: number }[] = [
+    const tabs: { key: Tab; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }[] = [
         { key: 'invoices', label: 'Invoices', icon: FileText, count: invoices.length },
         { key: 'pricing', label: 'Global Platform Rates', icon: Sliders },
         { key: 'generate', label: 'Generate Invoice', icon: Plus },

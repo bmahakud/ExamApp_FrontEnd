@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   BarChart3, TrendingUp, TrendingDown, Users, 
   Clock, Target, Award, Loader2, RefreshCw,
-  Eye, EyeOff
+  Eye, EyeOff, X, Filter, Download
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/react-app/hooks/useApi';
 
@@ -37,9 +37,9 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({
 
   useEffect(() => {
     loadComparisonData();
-  }, [selectedExams, loadComparisonData]);
+  }, [selectedExams]);
 
-  const loadComparisonData = async () => {
+  async function loadComparisonData() {
     try {
       setLoading(true);
       setError(null);
@@ -68,7 +68,7 @@ const ComparativeAnalysis: React.FC<ComparativeAnalysisProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [selectedExams]);
+  };
 
   const sortedExams = [...exams].sort((a, b) => {
     switch (sortBy) {

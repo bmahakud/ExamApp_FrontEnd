@@ -55,7 +55,7 @@ export default function MismatchResolverStep({
   const autoSelectLowestConfidence = (mismatch: any) => {
     // Find questions for this section
     const sectionQuestions = questions.filter((q) => {
-      const mapping = mappings.get(q.id);
+      const mapping = mappings[q.id];
       return mapping?.sectionId === mismatch.section_id;
     });
 

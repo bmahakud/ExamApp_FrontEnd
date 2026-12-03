@@ -49,12 +49,21 @@ export const SkeletonCard: React.FC<{
   showHeader?: boolean;
   showContent?: boolean;
   showFooter?: boolean;
+  children?: React.ReactNode;
 }> = ({ 
   className = '', 
   showHeader = true, 
   showContent = true, 
-  showFooter = false 
+  showFooter = false,
+  children,
 }) => {
+  if (children) {
+    return (
+      <div className={`bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 shadow-sm ${className}`}>
+        {children}
+      </div>
+    );
+  }
   return (
     <div className={`bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 shadow-sm ${className}`}>
       {showHeader && (

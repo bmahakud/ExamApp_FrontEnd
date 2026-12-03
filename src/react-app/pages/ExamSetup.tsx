@@ -72,14 +72,12 @@ const ExamSetup: React.FC = () => {
   // Use useApi hook to fetch exam data
   const attemptEndpoint = attemptId ? `/exams/attempts/${attemptId}/` : '';
   const { data: attemptData, loading: attemptLoading, error: attemptError } = useApi<ExamAttempt>(
-    attemptEndpoint,
-    [attemptEndpoint]
+    attemptEndpoint
   );
 
   const examEndpoint = attemptId ? '' : `/exams/exams/${examId}/`;
   const { data: examResponse, loading: examLoading, error: examError } = useApi<Exam>(
-    examEndpoint,
-    [examEndpoint]
+    examEndpoint
   );
 
   const exam = useMemo<Exam | null>(() => {

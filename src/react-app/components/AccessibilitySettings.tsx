@@ -2,7 +2,7 @@ import React from 'react';
 import { 
   Accessibility, Type, Move, 
   Volume2, Keyboard, MousePointer, 
-  CheckCircle, XCircle, Settings, HelpCircle 
+  CheckCircle, XCircle, Settings, HelpCircle, Eye
 } from 'lucide-react';
 import { useAccessibility } from '@/react-app/hooks/useAccessibility';
 

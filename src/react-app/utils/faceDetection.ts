@@ -243,8 +243,8 @@ class FaceDetectionService {
       throw new Error('Could not get canvas context');
     }
     
-    canvas.width = source.width || source.videoWidth || 640;
-    canvas.height = source.height || source.videoHeight || 480;
+    canvas.width = 'videoWidth' in source ? (source.videoWidth || 640) : (source.width || 640);
+    canvas.height = 'videoHeight' in source ? (source.videoHeight || 480) : (source.height || 480);
     
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     

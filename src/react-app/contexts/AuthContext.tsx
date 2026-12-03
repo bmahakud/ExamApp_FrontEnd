@@ -41,6 +41,8 @@ interface User {
   institute_id: string | null;
   institute_name: string | null;
   center_id: string | null;
+  center_name?: string | null;
+  get_full_name?: string | null;
   onboarding_required?: boolean;
   phone?: string;
   profile_picture?: string;

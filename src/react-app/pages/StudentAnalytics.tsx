@@ -193,7 +193,7 @@ export default function StudentAnalytics() {
         setOverview(response.data);
       } else if (activeTab === 'exam' && attemptId) {
         console.log('Fetching exam analytics for:', attemptId);
-        const response = await api.get(`/exams/student-analytics/exam/${attemptId}/`);
+        const response = await api.get(`/exams/student-analytics/attempt/${attemptId}/`);
         setExamAnalytics(response.data);
       } else if (activeTab === 'weak-areas') {
         console.log('Fetching weak areas data...');

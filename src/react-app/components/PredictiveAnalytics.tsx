@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Brain, AlertTriangle, 
   Target, BarChart3, CheckCircle, 
-  XCircle, Loader2, RefreshCw
+  XCircle, Loader2, RefreshCw, Eye, EyeOff
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/react-app/hooks/useApi';
 
@@ -83,9 +83,9 @@ const PredictiveAnalytics: React.FC<PredictiveAnalyticsProps> = ({ examId, examT
 
   useEffect(() => {
     loadInsights();
-  }, [examId, loadInsights]);
+  }, [examId]);
 
-  const loadInsights = async () => {
+  async function loadInsights() {
     try {
       setLoading(true);
       setError(null);
@@ -96,7 +96,7 @@ const PredictiveAnalytics: React.FC<PredictiveAnalyticsProps> = ({ examId, examT
     } finally {
       setLoading(false);
     }
-  }, [examId]);
+  };
 
   const getRiskColor = (riskLevel: string) => {
     switch (riskLevel) {
