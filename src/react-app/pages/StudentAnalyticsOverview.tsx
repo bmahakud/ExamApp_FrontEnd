@@ -44,6 +44,7 @@ interface AnalyticsData {
     score: number;
     date: string;
     exam_id: number;
+    attempt_id?: number;
   }>;
   subject_performance: Record<string, {
     total_exams: number;
@@ -67,6 +68,7 @@ interface AnalyticsData {
     score: number;
     date: string;
     exam_id: number;
+    attempt_id?: number;
     violations: number;
   }>;
 }
@@ -299,9 +301,9 @@ export default function StudentAnalyticsOverview() {
                   const previousScore = index < performance_trend.length - 1 ? performance_trend[index + 1].score : item.score;
                   return (
                     <div
-                      key={item.exam_id}
+                      key={item.attempt_id ?? item.exam_id}
                       className={`border rounded-lg p-4 ${getPerformanceBg(item.score)} hover:shadow-md transition-all cursor-pointer`}
-                      onClick={() => navigate(`/student-analytics/${item.exam_id}`)}
+                      onClick={item.attempt_id ? () => navigate(`/student-analytics/${item.attempt_id}`) : undefined}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
@@ -474,7 +476,7 @@ export default function StudentAnalyticsOverview() {
                 <div
                   key={index}
                   className="flex items-center justify-between p-4 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-                  onClick={() => navigate(`/student-analytics/${activity.exam_id}`)}
+                  onClick={activity.attempt_id ? () => navigate(`/student-analytics/${activity.attempt_id}`) : undefined}
                 >
                   <div className="flex items-center gap-4">
                     <div className={`p-3 rounded-full ${getPerformanceBg(activity.score)}`}>

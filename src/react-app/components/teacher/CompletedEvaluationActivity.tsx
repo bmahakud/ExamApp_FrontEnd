@@ -66,7 +66,11 @@ function duration(seconds: number | null) {
   return rounded < 60 ? `${rounded}s` : `${Math.floor(rounded / 60)}m ${rounded % 60}s`;
 }
 
-export default function CompletedEvaluationActivity({ examId, refreshKey }: { examId: string; refreshKey: number }) {
+export default function CompletedEvaluationActivity({ examId, refreshKey, onQueueChanged }: {
+  examId: string;
+  refreshKey: number;
+  onQueueChanged: () => void;
+}) {
   const [view, setView] = useState<View>('evaluations');
   const [search, setSearch] = useState('');
   const [batch, setBatch] = useState('');
@@ -222,7 +226,10 @@ export default function CompletedEvaluationActivity({ examId, refreshKey }: { ex
       )}
       {script && <div className="space-y-3 rounded-xl border border-slate-200 p-4">
         <button type="button" className={action} onClick={() => setScript(null)}>Close questions</button>
-        <AttemptQuestions key={script.attempt_id} attempt={script} awaitingReply={false} onSaved={refetch} />
+        <AttemptQuestions key={script.attempt_id} attempt={script} awaitingReply={false} onSaved={() => {
+          refetch();
+          onQueueChanged();
+        }} />
       </div>}
       {task && <section className="space-y-2 rounded-xl border border-slate-200 p-4">
         <div className="flex items-center justify-between gap-3">

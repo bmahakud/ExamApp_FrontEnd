@@ -74,9 +74,16 @@ export function AttemptQuestions({ attempt, awaitingReply, onSaved }: {
   );
 }
 
-export default function RecentReviewAttempts({ awaitingReply = false }: { awaitingReply?: boolean }) {
+export default function RecentReviewAttempts({ awaitingReply = false, onQueueChanged }: {
+  awaitingReply?: boolean;
+  onQueueChanged?: () => void;
+}) {
   const endpoint = awaitingReply ? '/evaluation/review-attempts/?awaiting_reply=true' : '/evaluation/review-attempts/';
   const { data, loading, error, refetch } = useApi<{ attempts: ReviewAttempt[] }>(endpoint);
+  const refreshQueue = () => {
+    void refetch();
+    onQueueChanged?.();
+  };
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const attempts = data?.attempts ?? [];
   const selected = attempts.find((attempt) => attempt.attempt_id === selectedId);
@@ -85,7 +92,7 @@ export default function RecentReviewAttempts({ awaitingReply = false }: { awaiti
     <section className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">{awaitingReply ? 'Awaiting Reply' : 'Recent submitted tests'}</h2>
-        <button type="button" onClick={refetch} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium">Refresh</button>
+        <button type="button" onClick={refreshQueue} disabled={loading} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium">Refresh</button>
       </div>
       {loading && <p role="status">Loading attempts…</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -113,7 +120,7 @@ export default function RecentReviewAttempts({ awaitingReply = false }: { awaiti
         </ul>
       )}
       {!error && selected && (
-        <AttemptQuestions key={selected.attempt_id} attempt={selected} awaitingReply={awaitingReply} onSaved={refetch} />
+        <AttemptQuestions key={selected.attempt_id} attempt={selected} awaitingReply={awaitingReply} onSaved={refreshQueue} />
       )}
     </section>
   );

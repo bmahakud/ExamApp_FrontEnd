@@ -142,6 +142,16 @@ export default function TeacherEvaluationDashboard() {
       { clearDataOnFetch: true },
     );
   const [completedRefresh, setCompletedRefresh] = useState(0);
+  const { data: awaitingReplySummary, refetch: refetchAwaitingReply } = useApi<{ count: number }>(
+    '/evaluation/review-attempts/?awaiting_reply=true&count_only=true',
+  );
+  const pendingTaskCount = progress || awaitingReplySummary
+    ? (progress?.pending_evaluation ?? 0) + (awaitingReplySummary?.count ?? 0)
+    : undefined;
+
+  useEffect(() => {
+    void refetchAwaitingReply();
+  }, [activeTab, refetchAwaitingReply]);
 
   const refreshData = useCallback(async () => {
     if (!effectiveExamId) return;
@@ -332,7 +342,7 @@ export default function TeacherEvaluationDashboard() {
             {[
               { id: 'overview', label: 'Overview', icon: BarChart3 },
               { id: 'recent', label: 'Recent Tests', icon: Eye },
-              { id: 'pending', label: 'Pending', icon: Clock, count: progress?.pending_evaluation },
+              { id: 'pending', label: 'Pending', icon: Clock, count: pendingTaskCount },
               { id: 'completed', label: 'Completed', icon: CheckCircle, count: completedSummaryError ? undefined : completedSummary?.counts?.all },
               { id: 'ai-subjective', label: 'AI Subjective', icon: Brain },
               { id: 'settings', label: 'Settings', icon: Settings }
@@ -360,7 +370,7 @@ export default function TeacherEvaluationDashboard() {
 
       {/* Content */}
       <div className="w-full px-2 sm:px-4 lg:px-6 py-6">
-        {activeTab === 'recent' && <RecentReviewAttempts />}
+        {activeTab === 'recent' && <RecentReviewAttempts onQueueChanged={refetchAwaitingReply} />}
 
         {activeTab === 'overview' && (
           <div className="space-y-6">
@@ -468,7 +478,7 @@ export default function TeacherEvaluationDashboard() {
 
         {activeTab === 'pending' && (
           <div className="space-y-6">
-            <RecentReviewAttempts awaitingReply />
+            <RecentReviewAttempts awaitingReply onQueueChanged={refetchAwaitingReply} />
             <section className="space-y-4" aria-label="Needs Grading">
               <h2 className="text-lg font-semibold text-slate-900">Needs Grading</h2>
             {/* Filters */}
@@ -684,7 +694,8 @@ export default function TeacherEvaluationDashboard() {
           </div>
         )}
         {activeTab === 'completed' && (
-          <CompletedEvaluationActivity key={effectiveExamId} examId={effectiveExamId} refreshKey={completedRefresh} />
+          <CompletedEvaluationActivity key={effectiveExamId} examId={effectiveExamId} refreshKey={completedRefresh}
+            onQueueChanged={refetchAwaitingReply} />
         )}
 
         {activeTab === 'ai-subjective' && (

@@ -293,13 +293,7 @@ const AdminExamResults: React.FC = () => {
     }
   };
 
-  const getAttemptTotalMarks = (result: StudentResult) => {
-    if (result.score > 0 && result.percentage > 0) {
-      const computed = Math.round((result.score * 100) / result.percentage);
-      if (computed > 0) return computed;
-    }
-    return data?.exam?.total_marks || 0;
-  };
+  const getAttemptTotalMarks = () => data?.exam?.total_marks ?? '—';
 
   // Calculate statistics
   const statistics = useMemo(() => {
@@ -580,42 +574,50 @@ const AdminExamResults: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-slate-200">
-                {data.results.map((result, index) => (
+                {data.results.map((result) => {
+                  const rankValue = Number.isInteger(result.rank) && result.rank > 0 ? result.rank : null;
+                  const hasScore = result.score !== null && result.score !== undefined && Number.isFinite(Number(result.score));
+                  const hasPercentage = result.percentage !== null && result.percentage !== undefined && Number.isFinite(Number(result.percentage));
+                  return (
                   <tr key={result.student_id} className="hover:bg-slate-50">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center">
-                        {index < 3 ? (
-                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${index === 0 ? 'bg-yellow-100 text-yellow-800' :
-                            index === 1 ? 'bg-gray-100 text-gray-800' :
+                        {rankValue != null && rankValue <= 3 ? (
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${rankValue === 1 ? 'bg-yellow-100 text-yellow-800' :
+                            rankValue === 2 ? 'bg-gray-100 text-gray-800' :
                               'bg-orange-100 text-orange-800'
                             }`}>
-                            {index + 1}
+                            {rankValue}
                           </div>
                         ) : (
-                          <span className="text-sm text-slate-600">{index + 1}</span>
+                          <span className="text-sm text-slate-600">{rankValue ?? '—'}</span>
                         )}
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div>
-                        <div className="text-sm font-medium text-slate-900">{result.student_name}</div>
+                        <div className="text-sm font-medium text-slate-900">{result.student_name || 'Unknown Student'}</div>
                         <div className="text-xs text-slate-500">{result.student_email}</div>
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="text-sm font-semibold text-slate-900">
-                        {result.score} / {getAttemptTotalMarks(result)}
+                        {hasScore ? `${result.score} / ${getAttemptTotalMarks()}` : 'Pending'}
                       </span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="text-sm font-semibold text-slate-900">
-                        {result.percentage.toFixed(1)}%
+                        {hasPercentage ? `${Number(result.percentage).toFixed(1)}%` : '—'}
                       </span>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getGradeColor(result.percentage)}`}>
-                        {getGrade(result.percentage)}
-                      </span>
+                      {hasPercentage ? (
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getGradeColor(Number(result.percentage))}`}>
+                          {getGrade(Number(result.percentage))}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="text-sm text-slate-600">{formatTime(result.time_spent)}</span>
@@ -708,7 +710,8 @@ const AdminExamResults: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

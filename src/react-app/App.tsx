@@ -689,7 +689,7 @@ function AppRoutes() {
           </StudentLayout>
         </FullscreenProtectedRoute>
       } />
-      <Route path="/student-analytics/:examId" element={
+      <Route path="/student-analytics/:attemptId" element={
         <FullscreenProtectedRoute>
           <StudentLayout>
             <StudentAnalytics />
