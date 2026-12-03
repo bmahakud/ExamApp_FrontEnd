@@ -292,11 +292,11 @@ export default function StudentAnalytics() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Header */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
+      <div className="bg-white border-b border-slate-200">
         <div className="w-full px-3 sm:px-4 md:px-6 lg:px-8 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-bold text-slate-900">My Analytics</h1>
               <p className="text-sm text-slate-600 mt-1">Track your performance and improve your skills</p>

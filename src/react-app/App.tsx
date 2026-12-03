@@ -559,10 +559,10 @@ function AppRoutes() {
               <Route path="exams/:examId/edit" element={<ExamCreation />} />
               <Route path="exams/:examId" element={<ExamView />} />
               <Route path="exams/:examId/results" element={<AdminExamResults />} />
-              <Route path="evaluation" element={<TeacherAnalytics />} /> {/* Placeholder to match nav */}
+              <Route path="evaluation" element={<TeacherEvaluationDashboard />} />
               <Route path="batches" element={<AdminBatchesContent />} />
               <Route path="attendance" element={<AdminPeopleContent />} /> {/* Placeholder to match nav */}
-              <Route path="analytics" element={<ExamResultsAnalyticsEnhanced />} /> {/* Placeholder to match nav */}
+              <Route path="analytics" element={<TeacherAnalytics />} />
               <Route path="profile" element={<ProfileContent />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="dashboard" replace />} />

@@ -15,7 +15,10 @@ import {
   Save,
   X,
 } from 'lucide-react';
-import { useApi, api } from '../hooks/useApi';
+import { useApi, api, getErrorMessage } from '../hooks/useApi';
+import { toast } from 'react-toastify';
+import RecentReviewAttempts from '../components/teacher/RecentReviewAttempts';
+import CompletedEvaluationActivity from '../components/teacher/CompletedEvaluationActivity';
 import AnswerSheetUpload from '../components/AnswerSheetUpload';
 
 interface QuestionEvaluation {
@@ -72,9 +75,41 @@ interface EvaluationSettings {
 }
 
 export default function TeacherEvaluationDashboard() {
-  const { examId } = useParams<{ examId: string }>();
+  const { examId: paramExamId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'pending' | 'completed' | 'settings' | 'ai-subjective'>('overview');
+  const [examsList, setExamsList] = useState<Array<{ id: number; title: string }>>([]);
+  const [selectedExamId, setSelectedExamId] = useState<string>(paramExamId || '');
+  const effectiveExamId = paramExamId || selectedExamId;
+
+  useEffect(() => {
+    if (paramExamId) {
+      setSelectedExamId(paramExamId);
+      return;
+    }
+    let active = true;
+    api.get('/exams/exams/')
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res.data)
+          ? res.data
+          : Array.isArray(res.data?.results)
+            ? res.data.results
+            : [];
+        setExamsList(list);
+        if (list.length > 0) {
+          setSelectedExamId((prev) => prev || String(list[0].id));
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load exams for evaluation:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paramExamId]);
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'recent' | 'pending' | 'completed' | 'settings' | 'ai-subjective'>('overview');
+  const [runningBatch, setRunningBatch] = useState(false);
   const [selectedEvaluation, setSelectedEvaluation] = useState<QuestionEvaluation | null>(null);
   // ... rest of the state ...
   const [showEvaluationModal, setShowEvaluationModal] = useState(false);
@@ -88,31 +123,41 @@ export default function TeacherEvaluationDashboard() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
 
-  // API calls
+  // API calls (only fire when an exam is selected)
   const { data: progress, loading: progressLoading, refetch: refetchProgress } = useApi<EvaluationProgress>(
-    `/evaluation/exams/${examId}/progress/`
+    effectiveExamId ? `/exams/evaluation/exams/${effectiveExamId}/progress/` : ''
   );
 
-  const { data: pendingEvaluations, refetch: refetchPending } = useApi<PendingEvaluationsResponse>(
-    `/evaluation/exams/${examId}/pending/`
+  const { data: pendingEvaluations, loading: pendingLoading, error: pendingError, refetch: refetchPending } = useApi<PendingEvaluationsResponse>(
+    effectiveExamId ? `/exams/evaluation/exams/${effectiveExamId}/pending/` : ''
   );
 
   const { data: settings, loading: settingsLoading, refetch: refetchSettings } = useApi<EvaluationSettings>(
-    `/evaluation/exams/${examId}/settings/`
+    effectiveExamId ? `/exams/evaluation/exams/${effectiveExamId}/settings/` : ''
   );
 
+  const { data: completedSummary, error: completedSummaryError, refetch: refetchCompletedSummary } =
+    useApi<{ counts: { all: number } }>(
+      effectiveExamId ? `/evaluation/exams/${effectiveExamId}/completed-activity/?view=evaluations&page_size=1` : '',
+      { clearDataOnFetch: true },
+    );
+  const [completedRefresh, setCompletedRefresh] = useState(0);
+
   const refreshData = useCallback(async () => {
+    if (!effectiveExamId) return;
     setRefreshing(true);
     try {
       await Promise.all([
         refetchProgress(),
         refetchPending(),
-        refetchSettings()
+        refetchSettings(),
+        refetchCompletedSummary()
       ]);
+      setCompletedRefresh((current) => current + 1);
     } finally {
       setRefreshing(false);
     }
-  }, [refetchProgress, refetchPending, refetchSettings]);
+  }, [effectiveExamId, refetchProgress, refetchPending, refetchSettings, refetchCompletedSummary]);
 
   useEffect(() => {
     refreshData();
@@ -130,17 +175,8 @@ export default function TeacherEvaluationDashboard() {
 
   const handleAIEvaluation = async (evaluation: QuestionEvaluation) => {
     try {
-      const response = await fetch(`/api/evaluation/questions/${evaluation.id}/ai/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        }
-      });
-
-      if (response.ok) {
-        await refreshData();
-      }
+      await api.post(`/exams/evaluation/questions/${evaluation.id}/ai/`);
+      await refreshData();
     } catch (error) {
       console.error('AI evaluation failed:', error);
     }
@@ -150,70 +186,49 @@ export default function TeacherEvaluationDashboard() {
     if (!selectedEvaluation) return;
 
     try {
-      const response = await fetch(`/api/evaluation/questions/${selectedEvaluation.id}/manual/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        },
-        body: JSON.stringify(evaluationForm)
-      });
-
-      if (response.ok) {
-        setShowEvaluationModal(false);
-        setSelectedEvaluation(null);
-        await refreshData();
-      }
+      await api.post(`/exams/evaluation/questions/${selectedEvaluation.id}/manual/`, evaluationForm);
+      setShowEvaluationModal(false);
+      setSelectedEvaluation(null);
+      await refreshData();
     } catch (error) {
       console.error('Evaluation save failed:', error);
     }
   };
 
   const handleBatchAIEvaluation = async () => {
+    if (!effectiveExamId || runningBatch) return;
+    setRunningBatch(true);
     try {
-      await api.post(`/evaluation/exams/${examId}/batch-ai/`);
+      const { data } = await api.post<{ message?: string; failed_count?: number }>(
+        `/evaluation/exams/${effectiveExamId}/batch-ai/`
+      );
+      if (data.failed_count) toast.warning(data.message || 'Some questions still need evaluation.');
+      else toast.success(data.message || 'Batch AI evaluation finished.');
       await refreshData();
     } catch (error) {
-      console.error('Batch AI evaluation failed:', error);
+      toast.error(getErrorMessage(error, 'Batch AI evaluation failed.'));
+    } finally {
+      setRunningBatch(false);
     }
   };
 
   const handleSettingToggle = async (key: keyof EvaluationSettings) => {
-    if (!settings) return;
+    if (!settings || !effectiveExamId) return;
 
     try {
       const newValue = !settings[key];
-      const response = await fetch(`/api/evaluation/exams/${examId}/settings/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        },
-        body: JSON.stringify({ [key]: newValue })
-      });
-
-      if (response.ok) {
-        await refreshData();
-      }
+      await api.post(`/exams/evaluation/exams/${effectiveExamId}/settings/`, { [key]: newValue });
+      await refreshData();
     } catch (error) {
       console.error('Failed to update setting:', error);
     }
   };
 
   const handleUpdateSettingValue = async (key: keyof EvaluationSettings, value: any) => {
+    if (!effectiveExamId) return;
     try {
-      const response = await fetch(`/api/evaluation/exams/${examId}/settings/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`
-        },
-        body: JSON.stringify({ [key]: value })
-      });
-
-      if (response.ok) {
-        await refreshData();
-      }
+      await api.post(`/exams/evaluation/exams/${effectiveExamId}/settings/`, { [key]: value });
+      await refreshData();
     } catch (error) {
       console.error('Failed to update setting value:', error);
     }
@@ -248,7 +263,7 @@ export default function TeacherEvaluationDashboard() {
     return matchesSearch && matchesStatus && matchesType;
   });
 
-  if (progressLoading || settingsLoading) {
+  if (activeTab !== 'recent' && activeTab !== 'pending' && (progressLoading || settingsLoading)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
@@ -274,6 +289,25 @@ export default function TeacherEvaluationDashboard() {
               </button>
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">Evaluation Dashboard</h1>
+                {!paramExamId && examsList.length > 0 && (
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <label htmlFor="eval-exam-select" className="text-xs font-medium text-slate-500">
+                      Exam:
+                    </label>
+                    <select
+                      id="eval-exam-select"
+                      value={selectedExamId}
+                      onChange={(e) => setSelectedExamId(e.target.value)}
+                      className="text-sm border border-slate-300 rounded-md px-2.5 py-1 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {examsList.map((ex) => (
+                        <option key={ex.id} value={String(ex.id)}>
+                          {ex.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <p className="text-sm text-slate-600">Manage exam evaluations and grading</p>
               </div>
             </div>
@@ -294,11 +328,12 @@ export default function TeacherEvaluationDashboard() {
       {/* Tabs */}
       <div className="bg-white/60 backdrop-blur-sm border-b border-slate-200/60">
         <div className="w-full px-2 sm:px-4 lg:px-6">
-          <div className="flex space-x-1">
+          <div className="flex space-x-1 overflow-x-auto">
             {[
               { id: 'overview', label: 'Overview', icon: BarChart3 },
+              { id: 'recent', label: 'Recent Tests', icon: Eye },
               { id: 'pending', label: 'Pending', icon: Clock, count: progress?.pending_evaluation },
-              { id: 'completed', label: 'Completed', icon: CheckCircle },
+              { id: 'completed', label: 'Completed', icon: CheckCircle, count: completedSummaryError ? undefined : completedSummary?.counts?.all },
               { id: 'ai-subjective', label: 'AI Subjective', icon: Brain },
               { id: 'settings', label: 'Settings', icon: Settings }
             ].map(({ id, label, icon: Icon, count }) => (
@@ -325,6 +360,8 @@ export default function TeacherEvaluationDashboard() {
 
       {/* Content */}
       <div className="w-full px-2 sm:px-4 lg:px-6 py-6">
+        {activeTab === 'recent' && <RecentReviewAttempts />}
+
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {/* Progress Cards */}
@@ -404,10 +441,11 @@ export default function TeacherEvaluationDashboard() {
               <div className="flex flex-wrap gap-3">
                 <button
                   onClick={handleBatchAIEvaluation}
-                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                  disabled={!effectiveExamId || runningBatch}
+                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50"
                 >
                   <Brain className="w-4 h-4" />
-                  Batch AI Evaluation
+                  {runningBatch ? 'Evaluating…' : 'Batch AI Evaluation'}
                 </button>
                 <button
                   onClick={() => setActiveTab('pending')}
@@ -430,6 +468,9 @@ export default function TeacherEvaluationDashboard() {
 
         {activeTab === 'pending' && (
           <div className="space-y-6">
+            <RecentReviewAttempts awaitingReply />
+            <section className="space-y-4" aria-label="Needs Grading">
+              <h2 className="text-lg font-semibold text-slate-900">Needs Grading</h2>
             {/* Filters */}
             <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200/60 p-4 shadow-sm">
               <div className="flex flex-wrap gap-4">
@@ -472,7 +513,7 @@ export default function TeacherEvaluationDashboard() {
 
             {/* Evaluations List */}
             <div className="space-y-4">
-              {filteredEvaluations.map((evaluation) => (
+              {!pendingLoading && !pendingError && filteredEvaluations.map((evaluation) => (
                 <div
                   key={evaluation.id}
                   className="bg-white/80 backdrop-blur-sm rounded-2xl border border-slate-200/60 p-6 shadow-sm hover:shadow-lg transition-all duration-300"
@@ -540,14 +581,18 @@ export default function TeacherEvaluationDashboard() {
                 </div>
               ))}
 
-              {filteredEvaluations.length === 0 && (
-                <div className="text-center py-12">
-                  <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold text-slate-900 mb-2">No Pending Evaluations</h3>
-                  <p className="text-slate-600">All questions have been evaluated!</p>
-                </div>
+              {pendingLoading && effectiveExamId && <p role="status">Loading questions awaiting grading.</p>}
+              {pendingError && <p role="alert" className="text-red-700">{pendingError}</p>}
+              {!pendingLoading && !pendingError && (
+                !effectiveExamId ? <p>Select an exam to see questions awaiting grading.</p> :
+                pendingEvaluations && filteredEvaluations.length === 0 && (
+                  <p>{pendingEvaluations.evaluations.length
+                    ? 'No grading questions match the filters.'
+                    : 'No questions awaiting grading'}</p>
+                )
               )}
             </div>
+            </section>
           </div>
         )}
 
@@ -638,9 +683,13 @@ export default function TeacherEvaluationDashboard() {
             </div>
           </div>
         )}
+        {activeTab === 'completed' && (
+          <CompletedEvaluationActivity key={effectiveExamId} examId={effectiveExamId} refreshKey={completedRefresh} />
+        )}
+
         {activeTab === 'ai-subjective' && (
           <div className="space-y-6">
-            <AnswerSheetUpload examId={parseInt(examId || '0')} />
+            <AnswerSheetUpload examId={parseInt(effectiveExamId || '0')} />
           </div>
         )}
       </div>

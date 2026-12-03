@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import {
   TrendingUp,
@@ -12,6 +13,9 @@ import {
   FlaskConical,
   GraduationCap,
   MoreVertical,
+  Eye,
+  Edit,
+  BarChart3,
 } from "lucide-react";
 import { useAuthContext } from "../contexts/AuthContext";
 import { api } from "../hooks/useApi";
@@ -57,7 +61,12 @@ function DashboardContent({ user }: { user: any }) {
   const [recentExams, setRecentExams] = useState<any[]>([]);
   const [recentExamsPage, setRecentExamsPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
+  const [openMenuExamId, setOpenMenuExamId] = useState<string | number | null>(null);
   const recentExamsPerPage = 5;
+
+  useEffect(() => {
+    setOpenMenuExamId(null);
+  }, [recentExamsPage, statusFilter]);
   const [, setTrafficData] = useState<any[]>([]);
   const [regionalStatus, setRegionalStatus] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -312,9 +321,20 @@ function DashboardContent({ user }: { user: any }) {
             </thead>
             <tbody className="text-sm text-slate-700">
               {displayedExams.length > 0 ? (
-                displayedExams.map((exam, idx) => (
-                  <ExamTableRow key={exam.id || idx} exam={exam} />
-                ))
+                displayedExams.map((exam, idx) => {
+                  const rowKey = exam.id ?? `row-${idx}`;
+                  return (
+                    <ExamTableRow
+                      key={rowKey}
+                      exam={exam}
+                      isMenuOpen={openMenuExamId === rowKey}
+                      onToggleMenu={() =>
+                        setOpenMenuExamId((prev) => (prev === rowKey ? null : rowKey))
+                      }
+                      onCloseMenu={() => setOpenMenuExamId(null)}
+                    />
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-500">
@@ -410,15 +430,32 @@ function KPICard({
 }
 
 // Exam Table Row Component
-function ExamTableRow({ exam }: { exam: any }) {
+function ExamTableRow({
+  exam,
+  isMenuOpen,
+  onToggleMenu,
+  onCloseMenu,
+}: {
+  exam: any;
+  isMenuOpen: boolean;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+}) {
+  const navigate = useNavigate();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+
   const icons = [
     { icon: Atom, bg: "bg-blue-50", color: "text-blue-600" },
     { icon: Calculator, bg: "bg-amber-50", color: "text-amber-600" },
     { icon: FlaskConical, bg: "bg-purple-50", color: "text-purple-600" },
     { icon: GraduationCap, bg: "bg-emerald-50", color: "text-emerald-600" },
   ];
-  const randomIcon = icons[Math.floor(Math.random() * icons.length)];
-  const Icon = randomIcon.icon;
+  const iconIndex = Math.abs(Number(exam.id) || 0) % icons.length;
+  const rowIcon = icons[iconIndex];
+  const Icon = rowIcon.icon;
 
   const statusColors: Record<string, string> = {
     active: "bg-emerald-50 text-emerald-700 border-emerald-100",
@@ -430,12 +467,124 @@ function ExamTableRow({ exam }: { exam: any }) {
 
   const status = exam.status?.toLowerCase() || "scheduled";
   const statusClass = statusColors[status] || statusColors.scheduled;
+  const hasExamId = exam?.id !== undefined && exam?.id !== null && exam?.id !== "";
+
+  const actions = hasExamId
+    ? [
+        {
+          label: "View exam",
+          path: `/superadmin/exams/${exam.id}`,
+          icon: Eye,
+        },
+        {
+          label: "Edit exam",
+          path: `/superadmin/exams/${exam.id}/edit`,
+          icon: Edit,
+        },
+        {
+          label: "View results",
+          path: `/superadmin/exams/${exam.id}/results`,
+          icon: BarChart3,
+        },
+      ]
+    : [];
+
+  // Position fixed portal menu so it is never clipped by overflow-x-auto and flips up near bottom
+  useEffect(() => {
+    if (!isMenuOpen) {
+      setMenuPos(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const menuWidth = 176;
+      const estimatedMenuHeight = 132;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUpward = spaceBelow < estimatedMenuHeight + 12 && rect.top > estimatedMenuHeight + 12;
+
+      const top = openUpward
+        ? Math.max(8, rect.top - estimatedMenuHeight - 4)
+        : Math.min(window.innerHeight - estimatedMenuHeight - 8, rect.bottom + 4);
+      const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+
+      setMenuPos({ top, left });
+    };
+
+    updatePosition();
+    // Focus first item after opening
+    requestAnimationFrame(() => {
+      itemRefs.current[0]?.focus();
+    });
+
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(target)
+      ) {
+        onCloseMenu();
+      }
+    };
+
+    const handleScrollOrResize = () => updatePosition();
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
+  }, [isMenuOpen, onCloseMenu]);
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = itemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+    if (!items.length) return;
+    const currentIndex = items.findIndex((el) => el === document.activeElement);
+
+    switch (e.key) {
+      case "ArrowDown": {
+        e.preventDefault();
+        const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % items.length : 0;
+        items[nextIndex]?.focus();
+        break;
+      }
+      case "ArrowUp": {
+        e.preventDefault();
+        const prevIndex = currentIndex >= 0 ? (currentIndex - 1 + items.length) % items.length : items.length - 1;
+        items[prevIndex]?.focus();
+        break;
+      }
+      case "Home":
+        e.preventDefault();
+        items[0]?.focus();
+        break;
+      case "End":
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+        break;
+      case "Escape":
+        e.preventDefault();
+        onCloseMenu();
+        triggerRef.current?.focus();
+        break;
+      case "Tab":
+        onCloseMenu();
+        break;
+    }
+  };
 
   return (
     <tr className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
       <td className="px-6 py-4 font-medium text-slate-900">
         <div className="flex items-center gap-3">
-          <div className={`p-1.5 ${randomIcon.bg} ${randomIcon.color} rounded-md`}>
+          <div className={`p-1.5 ${rowIcon.bg} ${rowIcon.color} rounded-md`}>
             <Icon className="w-4 h-4" />
           </div>
           {exam.title || "Untitled Exam"}
@@ -460,9 +609,56 @@ function ExamTableRow({ exam }: { exam: any }) {
         {exam.created_at ? new Date(exam.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "N/A"}
       </td>
       <td className="px-6 py-4 text-right">
-        <button className="text-slate-400 hover:text-violet-600 transition-colors">
+        <button
+          ref={triggerRef}
+          type="button"
+          disabled={!hasExamId}
+          onClick={onToggleMenu}
+          aria-haspopup="menu"
+          aria-expanded={isMenuOpen}
+          aria-label={`Actions for ${exam.title || "Untitled Exam"}`}
+          title={hasExamId ? "Exam actions" : "Exam ID unavailable"}
+          className="p-1.5 rounded-md text-slate-400 hover:text-violet-600 hover:bg-violet-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-violet-500"
+        >
           <MoreVertical className="w-4 h-4" />
         </button>
+
+        {isMenuOpen &&
+          hasExamId &&
+          menuPos &&
+          createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={`Actions for ${exam.title || "Untitled Exam"}`}
+              onKeyDown={handleMenuKeyDown}
+              style={{ top: menuPos.top, left: menuPos.left }}
+              className="fixed z-50 w-44 bg-white border border-slate-200 rounded-lg shadow-lg py-1"
+            >
+              {actions.map((action, idx) => {
+                const ActionIcon = action.icon;
+                return (
+                  <button
+                    key={action.path}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onCloseMenu();
+                      navigate(action.path);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-violet-50 hover:text-violet-700 focus:bg-violet-50 focus:text-violet-700 focus:outline-none flex items-center gap-2 transition-colors"
+                  >
+                    <ActionIcon className="w-4 h-4 shrink-0" />
+                    <span>{action.label}</span>
+                  </button>
+                );
+              })}
+            </div>,
+            document.body
+          )}
       </td>
     </tr>
   );

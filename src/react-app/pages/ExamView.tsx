@@ -121,7 +121,17 @@ export default function ExamView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'audience' | 'evaluation'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'audience' | 'evaluation'>(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    return tabParam === 'audience' || tabParam === 'evaluation' ? tabParam : 'details';
+  });
+
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    if (tabParam === 'audience' || tabParam === 'evaluation' || tabParam === 'details') {
+      setActiveTab(tabParam);
+    }
+  }, [location.search]);
   const [audienceData, setAudienceData] = useState<any>(null);
   const [loadingAudience, setLoadingAudience] = useState(false);
   const [audienceSearch, setAudienceSearch] = useState('');
@@ -1012,7 +1022,8 @@ export default function ExamView() {
                               <td className="px-3 py-3 text-right">
                                 {student.attempt_id && (
                                   <Link
-                                    to={`${basePath}/exams/attempts/${student.attempt_id}`}
+                                    to={`${basePath}/exam-results/${student.attempt_id}`}
+                                    state={{ returnTo: `${basePath}/exams/${exam.id}?tab=audience` }}
                                     className="p-1.5 inline-flex bg-slate-100 text-slate-600 rounded hover:bg-blue-600 hover:text-white transition-all"
                                     title="View Attempt"
                                   >

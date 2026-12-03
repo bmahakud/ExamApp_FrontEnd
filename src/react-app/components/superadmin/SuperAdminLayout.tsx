@@ -10,6 +10,7 @@ import {
     Calendar,
     Bell,
     HelpCircle,
+    Menu,
     Search,
     LogOut,
     Settings,
@@ -51,9 +52,14 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     const [showSearchResults, setShowSearchResults] = useState(false);
     const [searchResults, setSearchResults] = useState<any[]>([]);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
 
     const branding = useBranding();
+
+    useEffect(() => {
+        setMobileSidebarOpen(false);
+    }, [location.pathname]);
 
     useEffect(() => {
         if (!authLoading && !isAuthenticated) {
@@ -186,10 +192,13 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     }
 
     return (
-        <div className="bg-slate-50 text-slate-600 font-sans antialiased h-screen flex overflow-hidden">
+        <div className="bg-slate-50 text-slate-600 font-sans antialiased h-dvh flex overflow-hidden">
             {/* SIDEBAR */}
+            {!isStandalonePage && mobileSidebarOpen && (
+                <button type="button" aria-label="Close navigation overlay" className="fixed inset-0 z-30 bg-slate-900/30 md:hidden" onClick={() => setMobileSidebarOpen(false)} />
+            )}
             {!isStandalonePage && (
-                <aside className={`${sidebarCollapsed ? 'w-20' : 'w-72'} bg-white border-r border-slate-200 flex flex-col z-30 transition-all duration-300`}>
+                <aside id="super-admin-navigation" className={`${mobileSidebarOpen ? 'fixed inset-y-0 left-0 flex' : 'hidden'} ${sidebarCollapsed ? 'w-20' : 'w-72 max-w-[85vw]'} md:relative md:flex bg-white border-r border-slate-200 shrink-0 flex-col z-40`}>
                     <div className="h-16 flex items-center px-4 border-b border-slate-100">
                         {!sidebarCollapsed ? (
                             <div
@@ -345,8 +354,11 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
             <main className="flex-1 flex flex-col min-w-0 h-full relative">
                 {/* HEADER */}
                 {!isStandalonePage && (
-                    <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 h-16 sticky top-0 z-20 flex justify-between items-center px-6">
-                        <div className="flex-1 max-w-md" ref={searchRef}>
+                    <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 h-16 shrink-0 sticky top-0 z-20 flex justify-between items-center gap-2 px-3 md:px-6">
+                        <button type="button" aria-label="Open navigation" aria-expanded={mobileSidebarOpen} aria-controls="super-admin-navigation" className="shrink-0 rounded-lg p-2 hover:bg-slate-100 md:hidden" onClick={() => setMobileSidebarOpen(true)}>
+                            <Menu className="h-5 w-5" />
+                        </button>
+                        <div className="flex-1 min-w-0 max-w-md" ref={searchRef}>
                             <div className="relative group">
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 z-10" />
                                 <input
@@ -408,7 +420,7 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3 pl-4">
+                        <div className="flex shrink-0 items-center gap-0 md:gap-3 md:pl-4">
                             <Link
                                 to="/superadmin/timetable"
                                 title="Timetable"
@@ -435,7 +447,7 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
                 )}
 
                 {/* SCROLLABLE CANVAS */}
-                <div className={`flex-1 overflow-y-auto bg-slate-50 ${isStandalonePage ? 'p-0' : 'p-6 lg:p-8'}`}>
+                <div className={`flex-1 overflow-y-auto bg-slate-50 ${isStandalonePage ? 'p-0' : 'p-2 sm:p-4 md:p-6 lg:p-8'}`}>
                     <div className={`${isStandalonePage ? 'max-w-none' : 'max-w-[1600px] mx-auto'}`}>
                         {children}
                     </div>
