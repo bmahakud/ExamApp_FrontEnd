@@ -25,7 +25,7 @@ import {
   Settings
 } from 'lucide-react';
 import { api } from '../hooks/useApi';
-import { getPublicExamLink, normalizeShareUrl } from '../utils/urlUtils';
+import { normalizeShareUrl } from '../utils/urlUtils';
 
 interface Exam {
   id: number;
@@ -370,18 +370,6 @@ export default function ExamManagement() {
     }
   };
 
-  const getExamLink = (exam: Exam) => {
-    if (!exam.is_question_complete) {
-      return '';
-    }
-    // Normalize share_url from backend (replace localhost) or generate new link
-    const normalizedShareUrl = normalizeShareUrl(exam.share_url);
-    return (
-      normalizedShareUrl ||
-      (exam.public_access_token ? getPublicExamLink(exam.public_access_token) : '')
-    );
-  };
-
   const handleCopyExamLink = async (exam: Exam) => {
     if (!exam.is_question_complete) {
       setCopyFeedback('Add all required questions before sharing this exam.');
@@ -392,18 +380,12 @@ export default function ExamManagement() {
       return false;
     }
 
-    const link = getExamLink(exam);
-
-    if (!link) {
-      setCopyFeedback('Public link is not available yet for this exam.');
-      if (copyFeedbackTimeout.current) {
-        window.clearTimeout(copyFeedbackTimeout.current);
-      }
-      copyFeedbackTimeout.current = window.setTimeout(() => setCopyFeedback(null), 2500);
-      return false;
-    }
-
     try {
+      const { data } = await api.get<{ share_url: string }>(
+        `/exams/exams/${exam.id}/public-link/`
+      );
+      const link = normalizeShareUrl(data.share_url);
+      if (!link) throw new Error('Public link is unavailable.');
       await navigator.clipboard.writeText(link);
       setCopyFeedback('Public exam link copied to clipboard.');
       if (copyFeedbackTimeout.current) {
