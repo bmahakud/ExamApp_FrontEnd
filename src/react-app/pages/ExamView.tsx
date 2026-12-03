@@ -35,7 +35,7 @@ import {
   Share2
 } from 'lucide-react';
 import { api, getErrorMessage } from '../hooks/useApi';
-import { getPublicExamLink, normalizeShareUrl } from '../utils/urlUtils';
+import { normalizeShareUrl } from '../utils/urlUtils';
 
 import QuestionBulkImport from '../components/extraction/QuestionBulkImport';
 import OMRManagement from '../components/OMRManagement';
@@ -283,12 +283,15 @@ export default function ExamView() {
   const handleCopyLink = async () => {
     if (!exam) return;
 
-    // Prioritize public_access_token/share_url if available, otherwise fallback to student portal link
-    const link =
-      normalizeShareUrl(exam.share_url) ||
-      (exam.public_access_token ? getPublicExamLink(exam.public_access_token) : `${window.location.origin}/exam-access/${exam.id}`);
-
     try {
+      let link = `${window.location.origin}/exam-access/${exam.id}`;
+      if (exam.public_access_token || exam.share_url) {
+        const { data } = await api.get<{ share_url: string }>(
+          `/exams/exams/${exam.id}/public-link/`
+        );
+        link = normalizeShareUrl(data.share_url);
+        if (!link) throw new Error('Public link is unavailable.');
+      }
       await navigator.clipboard.writeText(link);
       toast.success('Exam link copied to clipboard!');
     } catch (err) {
