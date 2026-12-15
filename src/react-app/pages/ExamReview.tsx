@@ -137,7 +137,7 @@ const ExamReview: React.FC = () => {
   const scoreSummary = resolveExamScoreSummary(reviewData);
 
   const filteredDetailedAnswers = React.useMemo(() => {
-    type DetailedAnswerEntry = ExamReviewData['detailed_answers'][string] & { key: string };
+    type DetailedAnswerEntry = ExamReviewData['detailed_answers'][string];
     return sortDetailedAnswersByQuestionNumber<DetailedAnswerEntry>(reviewData?.detailed_answers);
   }, [reviewData]);
 

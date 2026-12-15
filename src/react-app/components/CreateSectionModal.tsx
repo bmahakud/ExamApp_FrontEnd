@@ -2,17 +2,10 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { CreateSection } from '@/shared/types';
 
-export type SectionFormData = Omit<CreateSection, 'marking_scheme'> & {
-  marking_if_attempted: number;
-  marking_if_correct: number;
-  marking_if_incorrect: number;
-  marking_in_any_other_case: number;
-};
-
 interface CreateSectionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (section: SectionFormData) => void;
+  onSave: (section: CreateSection) => void;
   loading?: boolean;
 }
 
