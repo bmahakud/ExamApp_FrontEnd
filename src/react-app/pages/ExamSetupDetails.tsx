@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router';
 import { ArrowLeft, BookOpen, Plus, Edit3, List, FileText, Calendar, Clock } from 'lucide-react';
 import { useApi, api } from '@/react-app/hooks/useApi';
-import { Exam, ExamSubject, ExamSection } from '@/shared/types';
-import CreateSectionModal, { type SectionFormData } from '@/react-app/components/CreateSectionModal';
+import { Exam, ExamSubject, ExamSection, CreateSection } from '@/shared/types';
+import CreateSectionModal from '@/react-app/components/CreateSectionModal';
 import DateTimeInput from '@/react-app/components/common/DateTimeInput';
 
 export default function ExamSetupDetails() {
@@ -99,7 +99,7 @@ export default function ExamSetupDetails() {
     }
   };
 
-  const handleAddSection = async (sectionData: SectionFormData) => {
+  const handleAddSection = async (sectionData: CreateSection) => {
     if (!selectedSubject) return;
 
     setSectionLoading(true);
