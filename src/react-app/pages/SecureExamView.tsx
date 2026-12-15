@@ -20,6 +20,7 @@ import ViolationToast from '../components/ViolationToast';
 import LaTeXRenderer from '../components/LaTeXRenderer';
 import ViolationsPanel from '../components/ViolationsPanel';
 import { api, getErrorMessage } from '../hooks/useApi';
+import useProctoringEngine, { ProctoringViolation } from '../hooks/useProctoringEngine';
 import { CameraStatusPayload, ProctoringIncidentPayload } from '../hooks/useProctoringCamera';
 
 interface Question {
@@ -59,6 +60,7 @@ interface ExamAttempt {
     shuffle_questions: boolean;
     shuffle_within_sections?: boolean;
     shuffle_sections: boolean;
+    shuffle_within_sections?: boolean;
     shuffle_subjects: boolean;
     shuffle_options: boolean;
     shuffle_seed_per_student: boolean;
@@ -85,6 +87,34 @@ interface Answer {
   is_flagged: boolean;
   time_spent: number;
 }
+
+const ActiveExamProctoring: React.FC<{
+  attemptId: number;
+  isActive: boolean;
+  onViolation: (violation: ProctoringViolation) => void;
+}> = ({ attemptId, isActive, onViolation }) => {
+  const { videoRef, canvasRef, stopProctoring } = useProctoringEngine({
+    attemptId,
+    enableCamera: true,
+    enableAudio: true,
+    audioCheckIntervalMs: 500,
+    screenshotIntervalMs: 15000,
+    onViolation,
+  });
+
+  useEffect(() => {
+    if (!isActive) {
+      stopProctoring();
+    }
+  }, [isActive, stopProctoring]);
+
+  return (
+    <div className="fixed -left-[9999px] top-0 w-px h-px opacity-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      <video ref={videoRef} muted playsInline autoPlay />
+      <canvas ref={canvasRef} />
+    </div>
+  );
+};
 
 const SecureExamView: React.FC = () => {
   const { attemptId } = useParams<{ attemptId: string }>();
@@ -775,19 +805,6 @@ const SecureExamView: React.FC = () => {
 
   const currentQuestion = shuffledQuestions[currentQuestionIndex];
   const currentAnswer = answers.get(currentQuestion?.id);
-  const cameraHealthy = !isCameraRequired || cameraStatusInfo.status === 'active';
-  const latestCameraIncident = cameraIncidents[0];
-  const cameraStatusLabel = (cameraStatusInfo.status || 'idle').toUpperCase();
-  const cameraStatusMessage = cameraHealthy
-    ? 'Webcam monitoring is active.'
-    : cameraStatusInfo.error ||
-    'Please allow and keep your webcam active throughout the exam.';
-  const formatIncidentTime = (timestamp?: string) => {
-    if (!timestamp) return 'just now';
-    const parsed = new Date(timestamp);
-    return Number.isNaN(parsed.getTime()) ? 'just now' : parsed.toLocaleTimeString();
-  };
-
   return (
     <div className="min-h-screen bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
       {/* Header */}
@@ -868,7 +885,23 @@ const SecureExamView: React.FC = () => {
         </div>
       </div>
 
-      {/* Webcam monitoring completely disabled */}
+      {/* Active webcam + microphone proctoring when enabled on the exam */}
+      {examAttempt?.exam?.enable_webcam_proctoring && attemptId && (
+        <ActiveExamProctoring
+          attemptId={Number(attemptId)}
+          isActive={!isSubmitting && expiryStatus === null}
+          onViolation={(violation) => {
+            if (violation.type === 'audio_noise' || violation.type === 'audio_voice_detected') {
+              setCurrentToastViolation({
+                type: violation.type,
+                message: violation.message,
+                timestamp: violation.timestamp.toISOString(),
+                severity: 'medium',
+              });
+            }
+          }}
+        />
+      )}
 
       <div className="flex h-[calc(100vh-80px)]">
         {/* Question Area */}
@@ -1331,7 +1364,23 @@ const SecureExamView: React.FC = () => {
         )}
       </div>
 
-      {/* Webcam monitoring completely disabled */}
+      {/* Active webcam + microphone proctoring when enabled on the exam */}
+      {examAttempt?.exam?.enable_webcam_proctoring && attemptId && (
+        <ActiveExamProctoring
+          attemptId={Number(attemptId)}
+          isActive={!isSubmitting && expiryStatus === null}
+          onViolation={(violation) => {
+            if (violation.type === 'audio_noise' || violation.type === 'audio_voice_detected') {
+              setCurrentToastViolation({
+                type: violation.type,
+                message: violation.message,
+                timestamp: violation.timestamp.toISOString(),
+                severity: 'medium',
+              });
+            }
+          }}
+        />
+      )}
 
       <ViolationsPanel
         attemptId={parseInt(attemptId || '0')}

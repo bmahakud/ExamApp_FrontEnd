@@ -48,7 +48,7 @@ export const portalHost = (subdomain: string): string => `${subdomain}.${ROOT_DO
 
 export const portalUrl = (subdomain: string): string => `https://${portalHost(subdomain)}`;
 
-const isDevHost = (hostname: string) =>
+export const isDevHost = (hostname: string) =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost');
 
 /**

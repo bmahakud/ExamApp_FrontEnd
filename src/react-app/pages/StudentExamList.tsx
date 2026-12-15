@@ -57,7 +57,7 @@ interface Exam {
   attempt_total_questions?: number;
 }
 
-type ExamStatus = 'all' | 'available' | 'scheduled' | 'ongoing' | 'completed';
+type ExamStatus = 'all' | 'available' | 'scheduled' | 'ongoing' | 'completed' | 'expired';
 
 export default function StudentExamList() {
   const { user } = useAuthContext();
@@ -106,6 +106,11 @@ export default function StudentExamList() {
           status: 'disqualified',
           latest_score: e.score,
           latest_percentage: e.percentage
+        })),
+        ...(response.data.expired_exams || []).map((e: any) => ({
+          ...e,
+          status: 'expired',
+          can_start: false,
         }))
       ];
 
@@ -205,7 +210,8 @@ export default function StudentExamList() {
       scheduled: { color: 'bg-blue-100 text-blue-700 border-blue-200', icon: Calendar, text: 'Scheduled' },
       ongoing: { color: 'bg-orange-100 text-orange-700 border-orange-200', icon: Play, text: 'Ongoing' },
       completed: { color: 'bg-purple-100 text-purple-700 border-purple-200', icon: CheckCircle, text: 'Completed' },
-      disqualified: { color: 'bg-red-100 text-red-700 border-red-200', icon: AlertCircle, text: 'Disqualified' }
+      disqualified: { color: 'bg-red-100 text-red-700 border-red-200', icon: AlertCircle, text: 'Disqualified' },
+      expired: { color: 'bg-slate-100 text-slate-700 border-slate-200', icon: Clock, text: 'Exam Expired' }
     };
 
     const badge = badges[status as keyof typeof badges] || badges.available;
@@ -286,6 +292,17 @@ export default function StudentExamList() {
             View Score
           </button>
         );
+      case 'expired':
+        return (
+          <button
+            type="button"
+            disabled
+            className="px-4 py-2 bg-slate-100 text-slate-500 rounded-lg font-medium flex items-center gap-2 cursor-not-allowed opacity-75"
+          >
+            <Lock className="w-4 h-4" />
+            Start Exam
+          </button>
+        );
       default:
         return null;
     }
@@ -350,6 +367,7 @@ export default function StudentExamList() {
                   <option value="scheduled">Scheduled</option>
                   <option value="ongoing">Ongoing</option>
                   <option value="completed">Completed</option>
+                  <option value="expired">Expired</option>
                 </select>
               </div>
 
@@ -489,7 +507,11 @@ export default function StudentExamList() {
                     </div>
                     <div className="flex items-center gap-2 text-sm text-slate-600">
                       <Users className="w-4 h-4 text-purple-600" />
-                      <span>{exam.max_attempts} Attempt{exam.max_attempts > 1 ? 's' : ''}</span>
+                      <span>
+                        {exam.status === 'available' && exam.used_attempts !== undefined
+                          ? `${Math.max(0, exam.max_attempts - exam.used_attempts)} of ${exam.max_attempts} remaining`
+                          : `${exam.max_attempts} Attempt${exam.max_attempts > 1 ? 's' : ''}`}
+                      </span>
                     </div>
                   </div>
                 </div>

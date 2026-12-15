@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios, { AxiosError, AxiosHeaders, InternalAxiosRequestConfig } from 'axios';
+import { isDevHost, ROOT_DOMAIN } from '../utils/subdomain';
 
 export type ApiError = {
   status: number;
@@ -107,44 +108,23 @@ export function reportApiError(error: ApiError, context?: Record<string, unknown
 }
 
 // Auto-detect API URL based on current host
-const getDefaultApiUrl = () => {
-  if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname;
-
-    // Domain-specific API routing
-    if (hostname === 'timetable.dashoapp.com') {
-      return 'https://exams.dashoapp.com/api'; // Timetable uses same backend
-    }
-
-    // Local institute portal (e.g. kiit.localhost:5173): talk to the local
-    // backend on the same host so it can resolve the subdomain (DEBUG only).
-    if (hostname.endsWith('.localhost')) {
-      return `http://${hostname}:8000/api`;
-    }
-
-    // For local development
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      // Option A: Use local backend (direct connection)
-      return 'http://127.0.0.1:8000/api';
-
-      // Option B: Use production backend (via relative path + Vite proxy to avoid CORS issues)
-      // return '/api';
-
-      // Option C: Use production backend directly (triggers CORS issues in local development)
-      // return 'https://exams.dashoapp.com/api';
-    }
-
-    // For production exams domain or any other domain (including subdomains)
-    return `${window.location.protocol}//${hostname}${window.location.port ? ':' + window.location.port : ''}/api`;
+function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined' && isDevHost(window.location.hostname)) {
+    const hostname = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+    return `http://${hostname}:8000/api`;
   }
 
-  // Fallback
-  return 'https://exams.dashoapp.com/api';
-};
+  const configuredUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '');
+  if (configuredUrl) return configuredUrl;
 
-const DEFAULT_API_BASE_URL = getDefaultApiUrl();
+  if (typeof window !== 'undefined' && window.location.hostname !== 'timetable.dashoapp.com') {
+    return `${window.location.origin}/api`;
+  }
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || DEFAULT_API_BASE_URL;
+  return `https://${ROOT_DOMAIN}/api`;
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -154,14 +134,18 @@ export const api = axios.create({
 // Interceptor to attach JWT token, device fingerprint, and request id to requests
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    const isPublicAuthEndpoint =
+      config.url?.includes('/auth/register/') ||
+      config.url?.includes('/auth/login/') ||
+      config.url?.includes('/auth/token/refresh/');
     const accessToken = localStorage.getItem('access_token');
-    if (accessToken) {
+    if (accessToken && !isPublicAuthEndpoint) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
 
     // Add device fingerprint to headers if available
     const deviceFingerprint = localStorage.getItem('device_fingerprint');
-    const isAuthEndpoint = config.url?.includes('/auth/login/') || config.url?.includes('/auth/logout/') || config.url?.includes('/auth/token/refresh/');
+    const isAuthEndpoint = isPublicAuthEndpoint || config.url?.includes('/auth/logout/');
     if (deviceFingerprint && !isAuthEndpoint) {
       config.headers['X-Device-Fingerprint'] = deviceFingerprint;
     }

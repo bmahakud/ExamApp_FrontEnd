@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { api, getErrorMessage } from '../hooks/useApi';
-import { toast } from "react-toastify";
+import { api } from '../hooks/useApi';
 import {
   BookOpen,
   TrendingUp,
@@ -29,7 +28,8 @@ import {
   Mail,
   Phone,
   Building2,
-  MapPin
+  MapPin,
+  Users
 } from 'lucide-react';
 import { useAuthContext } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
@@ -68,13 +68,24 @@ interface StudentExam {
   status?: string;
 }
 
+interface StudentInfo {
+  name: string;
+  email: string;
+  institute: string | null;
+  center: string | null;
+  center_location: string | null;
+}
+
 interface StudentDashboardData {
   stats: StudentStats;
+  student_info?: StudentInfo;
   available_exams: StudentExam[];
   scheduled_exams: StudentExam[];
   ongoing_exams: StudentExam[];
   completed_exams: StudentExam[];
   disqualified_exams: StudentExam[];
+  expired_exams?: StudentExam[];
+
 }
 
 export default function StudentDashboard() {
@@ -105,6 +116,11 @@ export default function StudentDashboard() {
   const ongoingExams = dashboardData?.ongoing_exams || [];
   const completedExams = dashboardData?.completed_exams || [];
   const disqualifiedExams = dashboardData?.disqualified_exams || [];
+  const expiredExams = (dashboardData?.expired_exams || []).map((e) => ({
+    ...e,
+    status: e.status || 'expired',
+    can_start: false,
+  }));
 
   const formatDate = (dateString: string) => {
     // Parse the UTC date string and display as-is without conversion
@@ -134,20 +150,8 @@ export default function StudentDashboard() {
     return `${minutes}m`;
   };
 
-  const handleStartExam = async (examId: number) => {
-    try {
-      const response = await api.post('/exams/start-exam/', {
-        exam_id: examId
-      });
-
-      if (response.data.attempt) {
-        // Redirect to secure exam view with the attempt ID
-        navigate(`/secure-exam/${response.data.attempt.id}`);
-      }
-    } catch (error: unknown) {
-      console.error('Failed to start exam:', error);
-      toast.error(getErrorMessage(error, 'Failed to start exam. Please try again.'));
-    }
+  const handleStartExam = (examId: number) => {
+    navigate(`/exam-setup/${examId}`);
   };
 
   const handleResumeExam = (examId: number) => {
@@ -205,7 +209,7 @@ export default function StudentDashboard() {
     return sorted;
   };
 
-  const currentExams = getFilteredAndSortedExams([...availableExams, ...scheduledExams, ...ongoingExams]);
+  const currentExams = getFilteredAndSortedExams([...availableExams, ...scheduledExams, ...ongoingExams, ...expiredExams]);
   const historyExams = getFilteredAndSortedExams([...completedExams, ...disqualifiedExams]);
 
   return (
@@ -270,7 +274,7 @@ export default function StudentDashboard() {
                 <div className="flex items-center gap-2">
                   <MapPin className="w-3.5 h-3.5 text-red-500" />
                   <p className="text-sm font-bold text-slate-800 dark:text-white">
-                    {user?.center_name || 'Main Center'}
+                    {dashboardData?.student_info?.center || 'Not Available'}
                   </p>
                 </div>
               </div>
@@ -480,19 +484,22 @@ export default function StudentDashboard() {
                               <div className="flex-1">
                                 <div className="flex items-center gap-3 mb-2">
                                   <h3 className="text-base font-semibold text-slate-900 dark:text-gray-100">{exam.title}</h3>
-                                  <span className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1 ${(exam.status === 'available' || exam.can_start) ? 'bg-green-100 text-green-700' :
-                                    exam.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
-                                      exam.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
-                                        'bg-gray-100 text-gray-700'
+                                  <span className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1 ${exam.status === 'expired' ? 'bg-slate-100 text-slate-700' :
+                                    (exam.status === 'available' || exam.can_start) ? 'bg-green-100 text-green-700' :
+                                      exam.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
+                                        exam.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
+                                          'bg-gray-100 text-gray-700'
                                     }`}>
-                                    {(exam.status === 'available' || exam.can_start) ? <Play className="w-3 h-3" /> :
-                                      exam.status === 'in_progress' ? <Activity className="w-3 h-3" /> :
-                                        exam.status === 'scheduled' ? <Clock className="w-3 h-3" /> :
-                                          <Clock className="w-3 h-3" />}
-                                    {(exam.status === 'available' || exam.can_start) ? 'Available' :
-                                      exam.status === 'in_progress' ? 'In Progress' :
-                                        exam.status === 'scheduled' ? 'Scheduled' :
-                                          'Unknown'}
+                                    {exam.status === 'expired' ? <Clock className="w-3 h-3" /> :
+                                      (exam.status === 'available' || exam.can_start) ? <Play className="w-3 h-3" /> :
+                                        exam.status === 'in_progress' ? <Activity className="w-3 h-3" /> :
+                                          exam.status === 'scheduled' ? <Clock className="w-3 h-3" /> :
+                                            <Clock className="w-3 h-3" />}
+                                    {exam.status === 'expired' ? 'Exam Expired' :
+                                      (exam.status === 'available' || exam.can_start) ? 'Available' :
+                                        exam.status === 'in_progress' ? 'In Progress' :
+                                          exam.status === 'scheduled' ? 'Scheduled' :
+                                            'Unknown'}
                                   </span>
                                 </div>
 
@@ -513,6 +520,16 @@ export default function StudentDashboard() {
                                     <Timer className="w-4 h-4" />
                                     <span>{exam.duration_minutes} min</span>
                                   </div>
+                                  {exam.max_attempts !== undefined && (
+                                    <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-gray-400">
+                                      <Users className="w-4 h-4" />
+                                      <span>
+                                        {exam.status === 'available' || exam.can_start
+                                          ? `${Math.max(0, exam.max_attempts - (exam.used_attempts ?? 0))} of ${exam.max_attempts} remaining`
+                                          : `${exam.used_attempts ?? 0} / ${exam.max_attempts} attempts`}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
 
                                 {/* Security Features */}
@@ -537,7 +554,17 @@ export default function StudentDashboard() {
                               </div>
 
                               <div className="flex flex-col gap-2 ml-6">
-                                {(exam.status === 'available' || exam.can_start) && (
+                                {exam.status === 'expired' && (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="px-6 py-3 bg-slate-100 text-slate-500 rounded-lg border border-slate-200 font-medium flex items-center gap-2 cursor-not-allowed opacity-75"
+                                  >
+                                    <Clock className="w-4 h-4" />
+                                    Start Exam
+                                  </button>
+                                )}
+                                {exam.status !== 'expired' && (exam.status === 'available' || exam.can_start) && (
                                   <button
                                     onClick={() => handleStartExam(exam.id)}
                                     className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all font-medium flex items-center gap-2 shadow-sm"

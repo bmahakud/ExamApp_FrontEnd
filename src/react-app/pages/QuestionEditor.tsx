@@ -4,19 +4,22 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Trash2, Save } from 'lucide
 import { useApi, api } from '@/react-app/hooks/useApi';
 import { Exam, ExamSubject, Question, CreateQuestion } from '@/shared/types';
 
+type QuestionEditorForm = CreateQuestion & { correct_option: string };
+type EditableQuestion = Question & { correct_option?: string | null };
+
 export default function QuestionEditor() {
   const { examId, questionNumber } = useParams<{ examId: string; questionNumber: string }>();
   const navigate = useNavigate();
   const currentQuestionNumber = parseInt(questionNumber || '1');
 
-  const [formData, setFormData] = useState<CreateQuestion>({
+  const [formData, setFormData] = useState<QuestionEditorForm>({
     subject: '',
     question_number: currentQuestionNumber,
     section_name: '',
     question_type: 'Single Correct MCQ',
     text: '',
     options: ['', '', '', ''],
-    correct_answer: '',
+    correct_option: '',
     solution: '',
   });
 
@@ -26,7 +29,7 @@ export default function QuestionEditor() {
 
   const { data: exam } = useApi<Exam>(`/api/exams/${examId}`);
   const { data: subjects } = useApi<ExamSubject[]>(`/api/exams/${examId}/subjects`);
-  const { data: existingQuestion, refetch: refetchQuestion } = useApi<Question>(`/api/questions/${currentQuestionNumber}?exam_id=${examId}`);
+  const { data: existingQuestion, refetch: refetchQuestion } = useApi<EditableQuestion>(`/api/questions/${currentQuestionNumber}?exam_id=${examId}`);
 
   // Initialize form when question data loads
   useEffect(() => {
@@ -38,7 +41,7 @@ export default function QuestionEditor() {
         question_type: existingQuestion.question_type,
         text: existingQuestion.text,
         options: existingQuestion.options ? (Array.isArray(existingQuestion.options) ? existingQuestion.options : JSON.parse(existingQuestion.options)) : ['', '', '', ''],
-        correct_answer: existingQuestion.correct_answer || '',
+        correct_option: existingQuestion.correct_option ?? existingQuestion.correct_answer ?? existingQuestion.correct_options?.[0] ?? '',
         solution: existingQuestion.solution || '',
       });
       
@@ -65,7 +68,7 @@ export default function QuestionEditor() {
     }
   }, [existingQuestion, subjects, currentQuestionNumber]);
 
-  const handleInputChange = (field: keyof CreateQuestion, value: any) => {
+  const handleInputChange = (field: keyof QuestionEditorForm, value: string | string[]) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setSaveStatus('idle');
   };
@@ -314,8 +317,8 @@ export default function QuestionEditor() {
               </label>
               <input
                 type="text"
-                value={formData.correct_answer || ''}
-                onChange={(e) => handleInputChange('correct_answer', e.target.value)}
+                value={formData.correct_option}
+                onChange={(e) => handleInputChange('correct_option', e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 placeholder={
                   formData.question_type === 'Single Correct MCQ' 

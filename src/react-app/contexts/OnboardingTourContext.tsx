@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import OnboardingOverlay from '@/react-app/components/onboarding/OnboardingOverlay';
-import { onboardingTourSteps, OnboardingStep } from '@/react-app/components/onboarding/tourSteps';
+import { getOnboardingStepsForRole, OnboardingStep } from '@/react-app/components/onboarding/tourSteps';
+import { useAuthContext } from '@/react-app/contexts/AuthContext';
 
 interface OnboardingTourContextValue {
   steps: OnboardingStep[];
@@ -38,6 +39,10 @@ const safeWindow = typeof window !== 'undefined' ? window : undefined;
 export function OnboardingTourProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuthContext();
+  const roleKey = (user?.role || 'guest').toLowerCase();
+  const storageKey = `${STORAGE_KEY}:${roleKey}`;
+
   const [isActive, setIsActive] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [hasCompleted, setHasCompleted] = useState(false);
@@ -45,27 +50,33 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const pendingRouteRef = useRef<string | null>(null);
 
-  const steps = onboardingTourSteps;
+  const steps = useMemo(() => getOnboardingStepsForRole(user?.role), [user?.role]);
   const totalSteps = steps.length;
-  const currentStep = steps[currentStepIndex] ?? null;
+  const safeIndex = Math.min(currentStepIndex, Math.max(0, totalSteps - 1));
+  const currentStep = steps[safeIndex] ?? null;
 
-  // Hydrate from localStorage on mount
+  // Hydrate from localStorage on mount or role change
   useEffect(() => {
     if (!safeWindow) return;
+    setHydrated(false);
     try {
-      const stored = safeWindow.localStorage.getItem(STORAGE_KEY);
+      const stored = safeWindow.localStorage.getItem(storageKey);
       if (stored) {
         const parsed: StoredTourState = JSON.parse(stored);
-        setHasCompleted(parsed.hasCompleted);
+        setHasCompleted(Boolean(parsed.hasCompleted));
         setCurrentStepIndex(parsed.lastStepIndex ?? 0);
-        setIsPaused(parsed.isPaused ?? false);
+        setIsPaused(Boolean(parsed.isPaused));
+      } else {
+        setHasCompleted(false);
+        setCurrentStepIndex(0);
+        setIsPaused(false);
       }
     } catch (error) {
       console.warn('Failed to hydrate onboarding tour state', error);
     } finally {
       setHydrated(true);
     }
-  }, []);
+  }, [storageKey]);
 
   // Persist state
   useEffect(() => {
@@ -77,8 +88,8 @@ export function OnboardingTourProvider({ children }: { children: ReactNode }) {
       lastStepIndex: currentStepIndex,
       isPaused: derivedPaused,
     };
-    safeWindow.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  }, [hydrated, hasCompleted, currentStepIndex, isActive, isPaused]);
+    safeWindow.localStorage.setItem(storageKey, JSON.stringify(payload));
+  }, [hydrated, hasCompleted, currentStepIndex, isActive, isPaused, storageKey]);
 
   // Automatically mark as paused if the user leaves mid-way
   useEffect(() => {

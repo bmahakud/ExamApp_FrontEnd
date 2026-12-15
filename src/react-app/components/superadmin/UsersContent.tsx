@@ -664,9 +664,11 @@ const UsersContent = () => {
   });
 
   const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const visiblePage = Math.min(currentPage, Math.max(totalPages, 1));
+  const pageStart = (visiblePage - 1) * itemsPerPage;
   const paginatedUsers = filteredUsers.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+    pageStart,
+    pageStart + itemsPerPage
   );
 
   const getRoleCounts = () => {
@@ -803,7 +805,7 @@ const UsersContent = () => {
             <div className="px-4 sm:px-6 pt-4">
               <nav className="-mb-px flex space-x-6">
                 <button
-                  onClick={() => setActiveTab("all")}
+                  onClick={() => { setActiveTab("all"); setCurrentPage(1); }}
                   className={`${activeTab === "all"
                     ? "border-blue-500 text-blue-600"
                     : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -816,7 +818,7 @@ const UsersContent = () => {
                   </span>
                 </button>
                 <button
-                  onClick={() => setActiveTab("super_admin")}
+                  onClick={() => { setActiveTab("super_admin"); setCurrentPage(1); }}
                   className={`${activeTab === "super_admin"
                     ? "border-blue-500 text-blue-600"
                     : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -830,7 +832,7 @@ const UsersContent = () => {
                 </button>
                 {!isPlatformOwner && (
                   <button
-                    onClick={() => setActiveTab("admin")}
+                    onClick={() => { setActiveTab("admin"); setCurrentPage(1); }}
                     className={`${activeTab === "admin"
                       ? "border-blue-500 text-blue-600"
                       : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -845,7 +847,7 @@ const UsersContent = () => {
                 )}
                 {!isPlatformOwner && (
                   <button
-                    onClick={() => setActiveTab("teacher")}
+                    onClick={() => { setActiveTab("teacher"); setCurrentPage(1); }}
                     className={`${activeTab === "teacher"
                       ? "border-blue-500 text-blue-600"
                       : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -859,7 +861,7 @@ const UsersContent = () => {
                   </button>
                 )}
                 <button
-                  onClick={() => setActiveTab("student")}
+                  onClick={() => { setActiveTab("student"); setCurrentPage(1); }}
                   className={`${activeTab === "student"
                     ? "border-blue-500 text-blue-600"
                     : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -873,7 +875,7 @@ const UsersContent = () => {
                 </button>
                 {!isPlatformOwner && (
                   <button
-                    onClick={() => setActiveTab("staff")}
+                    onClick={() => { setActiveTab("staff"); setCurrentPage(1); }}
                     className={`${activeTab === "staff"
                       ? "border-blue-500 text-blue-600"
                       : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700"
@@ -900,7 +902,7 @@ const UsersContent = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
               autoComplete="off"
               className="block w-full rounded-md border-0 py-2 pl-10 text-gray-900 ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
               placeholder="Search by name, email, or ID..."
@@ -969,6 +971,13 @@ const UsersContent = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 bg-white">
+                {!paginatedUsers.length && (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-8 text-center text-sm text-gray-500">
+                      No users match the current search and role.
+                    </td>
+                  </tr>
+                )}
                 {paginatedUsers.map((user) => (
                   <tr key={user.id} className="group hover:bg-gray-50 transition-colors">
                     <td className="py-4 pl-4 pr-3 text-sm sm:pl-6">
@@ -1067,8 +1076,8 @@ const UsersContent = () => {
           <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
             <div>
               <p className="text-sm text-gray-700">
-                Showing <span className="font-medium">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
-                <span className="font-medium">{Math.min(currentPage * itemsPerPage, filteredUsers.length)}</span> of{' '}
+                Showing <span className="font-medium">{filteredUsers.length ? pageStart + 1 : 0}</span> to{' '}
+                <span className="font-medium">{pageStart + paginatedUsers.length}</span> of{' '}
                 <span className="font-medium">{filteredUsers.length}</span> results
                 {/* Debug info */}
                 <span className="text-xs text-gray-500 ml-2">
@@ -1079,8 +1088,8 @@ const UsersContent = () => {
             <div>
               <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm">
                 <button
-                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(Math.max(1, visiblePage - 1))}
+                  disabled={visiblePage === 1}
                   className="relative inline-flex items-center rounded-l-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 disabled:opacity-50"
                 >
                   <ChevronLeft className="h-5 w-5" />
@@ -1091,7 +1100,7 @@ const UsersContent = () => {
                     <button
                       key={pageNum}
                       onClick={() => setCurrentPage(pageNum)}
-                      className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold ${currentPage === pageNum
+                      className={`relative inline-flex items-center px-4 py-2 text-sm font-semibold ${visiblePage === pageNum
                         ? 'z-10 bg-blue-600 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
                         : 'text-gray-900 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20'
                         }`}
@@ -1114,8 +1123,8 @@ const UsersContent = () => {
                   </>
                 )}
                 <button
-                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(Math.min(totalPages, visiblePage + 1))}
+                  disabled={visiblePage >= totalPages}
                   className="relative inline-flex items-center rounded-r-md px-2 py-2 text-gray-400 ring-1 ring-inset ring-gray-300 hover:bg-gray-50 focus:z-20 disabled:opacity-50"
                 >
                   <ChevronRight className="h-5 w-5" />

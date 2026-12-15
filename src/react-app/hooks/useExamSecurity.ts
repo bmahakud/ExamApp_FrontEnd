@@ -21,6 +21,7 @@ interface SecurityConfig {
   enableCopyPasteBlocking: boolean;
   enableRightClickBlocking: boolean;
   enableContextMenuBlocking: boolean;
+  enableShortcutMonitoring?: boolean;
   initialViolationCount?: number;
 }
 
@@ -28,6 +29,8 @@ interface UseExamSecurityReturn {
   violations: ViolationData[];
   violationCount: number;
   isDisqualified: boolean;
+  serverDisqualified: boolean;
+  violationReportingFailed: boolean;
   logViolation: (type: string, metadata?: ViolationMetadata, skipBackend?: boolean) => void;
   syncViolationCount: (count: number) => void;
   clearViolations: () => void;
@@ -51,7 +54,9 @@ const useExamSecurity = (
   const [violations, setViolations] = useState<ViolationData[]>([]);
   const [violationCount, setViolationCount] = useState(config.initialViolationCount || 0);
   const [isDisqualified, setIsDisqualified] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [serverDisqualified, setServerDisqualified] = useState(false);
+  const [violationReportingFailed, setViolationReportingFailed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
 
   // Sync with initial count from backend when it becomes available
   useEffect(() => {
@@ -60,6 +65,7 @@ const useExamSecurity = (
     }
   }, [config.initialViolationCount]);
 
+  const exitingFullscreen = useRef(false);
   const violationCooldowns = useRef<Record<string, number>>({});
   const lastViolationTimeRef = useRef<number>(0);
   const startTimeRef = useRef<number>(Date.now()); // Grace period start time
@@ -78,10 +84,9 @@ const useExamSecurity = (
         metadata: metadata || {}
       });
 
-      const data = response.data;
-      return data;
+      if (response.data?.auto_disqualified === true) setServerDisqualified(true);
     } catch {
-      // Quiet error logging
+      setViolationReportingFailed(true);
     }
   }, [attemptId]);
 
@@ -210,7 +215,7 @@ const useExamSecurity = (
 
       setIsFullscreen(isCurrentlyFullscreen);
 
-      if (!isCurrentlyFullscreen && isFullscreen) {
+      if (!isCurrentlyFullscreen && isFullscreen && !exitingFullscreen.current) {
         logViolation('fullscreen_exit', {
           timestamp: new Date().toISOString(),
           userAgent: navigator.userAgent
@@ -310,6 +315,8 @@ const useExamSecurity = (
 
   // Keyboard shortcuts blocking
   useEffect(() => {
+    if (config.enableShortcutMonitoring === false) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       // Block common shortcuts
       const blockedShortcuts = [
@@ -335,6 +342,8 @@ const useExamSecurity = (
           e.shiftKey ? `Shift+${e.key}` :
             e.key;
 
+      if (!config.enableTabMonitoring && ['alt+tab', 'ctrl+tab', 'ctrl+w', 'ctrl+t', 'ctrl+n'].includes(keyCombo.toLowerCase())) return;
+
       if (blockedShortcuts.includes(keyCombo) ||
         blockedShortcuts.includes(e.key) ||
         (e.ctrlKey && e.shiftKey && e.key === 'I') ||
@@ -354,10 +363,11 @@ const useExamSecurity = (
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [logViolation]);
+  }, [config.enableShortcutMonitoring, config.enableTabMonitoring, logViolation]);
 
   // Request fullscreen
   const requestFullscreen = useCallback(async () => {
+    exitingFullscreen.current = false;
     try {
       const element = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void>;
@@ -375,7 +385,8 @@ const useExamSecurity = (
         await element.msRequestFullscreen();
       }
 
-      setIsFullscreen(true);
+      setIsFullscreen(Boolean(document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement));
     } catch (error) {
       console.error('Failed to request fullscreen:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -393,8 +404,14 @@ const useExamSecurity = (
         webkitExitFullscreen?: () => Promise<void>;
         mozCancelFullScreen?: () => Promise<void>;
         msExitFullscreen?: () => Promise<void>;
+        webkitFullscreenElement?: Element;
+        mozFullScreenElement?: Element;
+        msFullscreenElement?: Element;
       };
+      if (!(doc.fullscreenElement || doc.webkitFullscreenElement ||
+        doc.mozFullScreenElement || doc.msFullscreenElement)) return;
 
+      exitingFullscreen.current = true;
       if (document.exitFullscreen) {
         await document.exitFullscreen();
       } else if (doc.webkitExitFullscreen) {
@@ -407,6 +424,7 @@ const useExamSecurity = (
 
       setIsFullscreen(false);
     } catch (error) {
+      exitingFullscreen.current = false;
       console.error('Failed to exit fullscreen:', error);
     }
   }, []);
@@ -433,6 +451,8 @@ const useExamSecurity = (
     violations,
     violationCount,
     isDisqualified,
+    serverDisqualified,
+    violationReportingFailed,
     logViolation,
     syncViolationCount: setViolationCount,
     clearViolations,

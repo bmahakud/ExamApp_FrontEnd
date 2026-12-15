@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { motion } from 'framer-motion';
+import { isAxiosError } from 'axios';
 import {
   Eye,
   EyeOff,
@@ -8,7 +9,6 @@ import {
   Lock,
   User,
   AlertCircle,
-  CheckCircle,
   ArrowRight,
   ArrowLeft,
   Shield,
@@ -18,9 +18,11 @@ import {
 } from 'lucide-react';
 import { api } from '../hooks/useApi';
 import { useAuthContext } from '../contexts/AuthContext';
+import { usePortal } from '../contexts/PortalContext';
 
 export default function Register() {
   const { setUser } = useAuthContext();
+  const { subdomain, institute } = usePortal();
   const [formData, setFormData] = useState({
     email: '',
     username: '',
@@ -33,7 +35,6 @@ export default function Register() {
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const navigate = useNavigate();
@@ -42,7 +43,6 @@ export default function Register() {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     setError('');
-    setSuccess('');
   };
 
   const validateForm = () => {
@@ -65,11 +65,26 @@ export default function Register() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
+    if (subdomain && !institute) {
+      setError('The institute portal could not be verified. Reload and try again.');
+      return;
+    }
 
     setLoading(true);
     setError('');
 
     try {
+      // Clear any stale auth tokens/session before public registration
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user_data');
+      localStorage.removeItem('device_fingerprint');
+      sessionStorage.removeItem('access_token');
+      sessionStorage.removeItem('refresh_token');
+      sessionStorage.removeItem('user_data');
+      delete api.defaults.headers.common['Authorization'];
+      setUser(null);
+
       const userData = {
         email: formData.email,
         username: formData.username,
@@ -77,28 +92,40 @@ export default function Register() {
         last_name: formData.lastName,
         password: formData.password,
         password_confirm: formData.passwordConfirm,
+        ...(institute ? { institute_id: institute.id } : {}),
       };
 
       const response = await api.post('/auth/register/', userData);
+      const userInfo = {
+        ...response.data.user,
+        onboarding_required: response.data.onboarding_required,
+      };
+      if (institute && String(userInfo.institute_id) !== String(institute.id)) {
+        setError('Registration did not link the account to this institute. Contact the institute administrator.');
+        return;
+      }
 
-      // Store tokens
+      // Store new tokens and update auth context before navigating
       localStorage.setItem('access_token', response.data.access);
       localStorage.setItem('refresh_token', response.data.refresh);
-
-      // Set user in context and localStorage
-      const userInfo = response.data.user;
       localStorage.setItem('user_data', JSON.stringify(userInfo));
+      api.defaults.headers.common['Authorization'] = `Bearer ${response.data.access}`;
       setUser(userInfo);
-
-      setSuccess('Account created successfully!');
-      setTimeout(() => navigate('/onboarding'), 1500);
-    } catch (err: any) {
+      navigate(subdomain ? '/student-dashboard' : '/onboarding', { replace: true });
+    } catch (err) {
       // Handle various error response formats
-      const errorData = err.response?.data;
+      const errorData = isAxiosError<{
+        password?: string[];
+        email?: string[];
+        username?: string[];
+        detail?: string;
+      } | string>(err) ? err.response?.data : undefined;
       let errorMessage = 'Registration failed. Please try again.';
 
       if (errorData) {
-        if (errorData.password?.[0]) {
+        if (typeof errorData === 'string') {
+          errorMessage = errorData;
+        } else if (errorData.password?.[0]) {
           errorMessage = `Password: ${errorData.password[0]}`;
         } else if (errorData.email?.[0]) {
           errorMessage = errorData.email[0];
@@ -106,10 +133,8 @@ export default function Register() {
           errorMessage = errorData.username[0];
         } else if (errorData.detail) {
           errorMessage = errorData.detail;
-        } else if (typeof errorData === 'string') {
-          errorMessage = errorData;
         }
-      } else if (err.message) {
+      } else if (err instanceof Error && err.message) {
         errorMessage = err.message;
       }
 
@@ -280,7 +305,9 @@ export default function Register() {
             animate={{ opacity: 1, y: 0 }}
             className="mb-6"
           >
-            <h2 className="text-3xl font-bold text-slate-900 mb-2">Create account</h2>
+            <h2 className="text-3xl font-bold text-slate-900 mb-2">
+              {subdomain ? 'Create student account' : 'Create institute account'}
+            </h2>
             <p className="text-slate-600">Get started with your free account</p>
           </motion.div>
 
@@ -305,22 +332,6 @@ export default function Register() {
                   <div>
                     <p className="text-sm font-medium text-red-800">Registration failed</p>
                     <p className="text-sm text-red-600 mt-0.5">{error}</p>
-                  </div>
-                </motion.div>
-              )}
-
-              {success && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 flex items-start gap-3"
-                >
-                  <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center flex-shrink-0">
-                    <CheckCircle className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-emerald-800">Success!</p>
-                    <p className="text-sm text-emerald-600 mt-0.5">{success}</p>
                   </div>
                 </motion.div>
               )}

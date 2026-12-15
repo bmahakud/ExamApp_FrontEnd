@@ -25,9 +25,11 @@ import {
   Settings
 } from 'lucide-react';
 import { api } from '../hooks/useApi';
-import { normalizeShareUrl } from '../utils/urlUtils';
+import { fetchPublicExamShareUrl, type ExamInstituteId } from '../utils/publicExamLinks';
 
 interface Exam {
+  institute?: ExamInstituteId;
+  institute_id?: ExamInstituteId;
   id: number;
   title: string;
   description: string;
@@ -87,7 +89,7 @@ export default function ExamManagement() {
   const [openDropdown, setOpenDropdown] = useState<number | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
-  const [shareExam, setShareExam] = useState<Exam | null>(null);
+  const [shareExam, setShareExam] = useState<{ exam: Exam; link: string } | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const dropdownRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
@@ -370,7 +372,7 @@ export default function ExamManagement() {
     }
   };
 
-  const handleCopyExamLink = async (exam: Exam) => {
+  const handleCopyExamLink = async (exam: Exam, shareLink?: string) => {
     if (!exam.is_question_complete) {
       setCopyFeedback('Add all required questions before sharing this exam.');
       if (copyFeedbackTimeout.current) {
@@ -381,11 +383,7 @@ export default function ExamManagement() {
     }
 
     try {
-      const { data } = await api.get<{ share_url: string }>(
-        `/exams/exams/${exam.id}/public-link/`
-      );
-      const link = normalizeShareUrl(data.share_url);
-      if (!link) throw new Error('Public link is unavailable.');
+      const link = shareLink ?? await fetchPublicExamShareUrl(exam.id, exam.institute ?? exam.institute_id);
       await navigator.clipboard.writeText(link);
       setCopyFeedback('Public exam link copied to clipboard.');
       if (copyFeedbackTimeout.current) {
@@ -693,7 +691,7 @@ export default function ExamManagement() {
                 )
                 : 0;
 
-            const canShareExam = exam.is_question_complete && !!getExamLink(exam);
+            const canShareExam = exam.is_question_complete && Boolean(exam.share_url || exam.public_access_token);
 
             return (
               <div
@@ -818,9 +816,15 @@ export default function ExamManagement() {
                               <button
                                 role="menuitem"
                                 type="button"
-                                onClick={() => {
-                                  setShareExam(exam);
+                                onClick={async () => {
                                   setOpenDropdown(null);
+                                  try {
+                                    const link = await fetchPublicExamShareUrl(exam.id, exam.institute ?? exam.institute_id);
+                                    setShareExam({ exam, link });
+                                  } catch (error) {
+                                    console.error('Failed to load public exam link:', error);
+                                    toast.error('Unable to load the public exam link.');
+                                  }
                                 }}
                                 className="w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-2"
                               >
@@ -928,11 +932,7 @@ export default function ExamManagement() {
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4">
-              {getExamLink(shareExam) ? (
-                <p className="text-xs font-mono text-slate-800 break-all">{getExamLink(shareExam)}</p>
-              ) : (
-                <p className="text-xs text-slate-600">Public link not available for this exam yet.</p>
-              )}
+              <p className="text-xs font-mono text-slate-800 break-all">{shareExam.link}</p>
             </div>
 
             <div className="flex items-center gap-3 justify-end">
@@ -944,9 +944,8 @@ export default function ExamManagement() {
               </button>
               <button
                 onClick={async () => {
-                  await handleCopyExamLink(shareExam);
+                  await handleCopyExamLink(shareExam.exam, shareExam.link);
                 }}
-                disabled={!getExamLink(shareExam)}
                 className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-2"
               >
                 <Copy className="w-4 h-4" />

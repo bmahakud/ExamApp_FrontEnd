@@ -137,14 +137,16 @@ export interface ReviewAnswerLike {
  * Sorts detailed_answers entries by API question_number (missing numbers last).
  * Never drops rows based on exam total_marks cap.
  */
-export function sortDetailedAnswersByQuestionNumber<T extends ReviewAnswerLike>(
-  detailedAnswers: Record<string, Omit<T, 'key'>> | null | undefined
-): T[] {
+export function sortDetailedAnswersByQuestionNumber<
+  T extends Pick<ReviewAnswerLike, 'question_id' | 'question_number'>
+>(
+  detailedAnswers: Record<string, T> | null | undefined
+): (T & { key: string })[] {
   if (!detailedAnswers) return [];
   const entries = Object.entries(detailedAnswers).map(([key, value]) => ({
     key,
     ...value,
-  })) as T[];
+  }));
 
   return entries.sort((a, b) => {
     const numA = toFiniteNumber(a.question_number);

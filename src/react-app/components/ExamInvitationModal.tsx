@@ -236,7 +236,7 @@ const ExamInvitationModal: React.FC<ExamInvitationModalProps> = ({
                       <div className="space-y-1">
                         {invitationResult.created_invitations.map((invitation, index) => (
                           <div key={index} className="text-sm text-gray-600 bg-green-50 p-2 rounded">
-                            {String(invitation.student_email ?? '')}
+                            {typeof invitation.student_email === 'string' ? invitation.student_email : ''}
                           </div>
                         ))}
                       </div>

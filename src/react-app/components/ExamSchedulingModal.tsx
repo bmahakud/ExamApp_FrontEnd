@@ -77,10 +77,10 @@ export default function ExamSchedulingModal({ isOpen, onClose, examId, examTitle
 
   useEffect(() => {
     if (isOpen) {
-      loadTimezones();
-      loadExamScheduleInfo();
+      void loadTimezones();
+      void loadExamScheduleInfo();
     }
-  }, [isOpen, examId, loadTimezones, loadExamScheduleInfo]);
+  }, [isOpen, loadTimezones, loadExamScheduleInfo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

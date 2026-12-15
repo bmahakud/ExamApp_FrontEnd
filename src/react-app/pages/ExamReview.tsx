@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router';
-import { api } from '../hooks/useApi';
+import { api, getErrorMessage } from '../hooks/useApi';
 import { toast } from "react-toastify";
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
   formatQuestionNumberLabel,
   sortDetailedAnswersByQuestionNumber,
   resolveAnswerMarks,
+  resolveExamScoreSummary,
 } from '../utils/examResultsUtils';
 
 interface ExamReviewData {
@@ -73,7 +74,6 @@ interface ExamReviewData {
     created_at: string;
     updated_at: string;
   };
-  overall_score: number;
   total_questions: number;
   percentage: number;
   section_results: {
@@ -121,7 +121,7 @@ interface Violation {
   violation_type_display: string;
   timestamp: string;
   screenshot: string | null;
-  metadata: any;
+  metadata: unknown;
 }
 
 const ExamReview: React.FC = () => {
@@ -134,20 +134,14 @@ const ExamReview: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'overview' | 'questions' | 'violations' | 'feedback'>('overview');
   const [feedback, setFeedback] = useState<{ [key: string]: string }>({});
   const [marks, setMarks] = useState<{ [key: string]: number }>({});
-  const [saving, setSaving] = useState(false);
+  const scoreSummary = resolveExamScoreSummary(reviewData);
 
   const filteredDetailedAnswers = React.useMemo(() => {
     type DetailedAnswerEntry = ExamReviewData['detailed_answers'][string] & { key: string };
     return sortDetailedAnswersByQuestionNumber<DetailedAnswerEntry>(reviewData?.detailed_answers);
   }, [reviewData]);
 
-  useEffect(() => {
-    if (attemptId) {
-      loadExamReview();
-    }
-  }, [attemptId]);
-
-  const loadExamReview = async () => {
+  const loadExamReview = React.useCallback(async () => {
     try {
       setLoading(true);
 
@@ -164,13 +158,19 @@ const ExamReview: React.FC = () => {
         setViolations([]);
       }
 
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error loading exam review:', error);
-      setError(error.message || 'Failed to load exam review');
+      setError(getErrorMessage(error, 'Failed to load exam review'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [attemptId]);
+
+  useEffect(() => {
+    if (attemptId) {
+      void loadExamReview();
+    }
+  }, [attemptId, loadExamReview]);
 
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
@@ -264,8 +264,8 @@ const ExamReview: React.FC = () => {
     const exportData = {
       student: reviewData.attempt.student_name,
       exam: reviewData.attempt.exam_title,
-      score: reviewData.overall_score,
-      percentage: reviewData.percentage,
+      score: scoreSummary.isPending ? null : scoreSummary.marksObtained,
+      percentage: scoreSummary.isPending ? null : scoreSummary.percentage,
       time_spent: reviewData.time_spent,
       submitted_at: reviewData.submitted_at,
       answers: reviewData.detailed_answers,
@@ -412,12 +412,18 @@ const ExamReview: React.FC = () => {
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Score</span>
                 <span className="font-semibold text-gray-900">
-                  {reviewData.overall_score} / {attempt.exam.total_marks}
+                  {scoreSummary.isPending
+                    ? 'Pending'
+                    : `${scoreSummary.marksObtained} / ${scoreSummary.totalMarks}`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Percentage</span>
-                <span className="font-semibold text-gray-900">{reviewData.percentage.toFixed(1)}%</span>
+                <span className="font-semibold text-gray-900">
+                  {scoreSummary.isPending || scoreSummary.percentage === null
+                    ? '—'
+                    : `${scoreSummary.percentage.toFixed(1)}%`}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">Status</span>
@@ -440,15 +446,15 @@ const ExamReview: React.FC = () => {
         <div className="bg-white rounded-xl border border-gray-200 mb-6">
           <div className="border-b border-gray-200">
             <nav className="flex space-x-8 px-6">
-              {[
+              {([
                 { id: 'overview', name: 'Overview', icon: BarChart3 },
                 { id: 'questions', name: 'Questions & Answers', icon: BookOpen },
                 { id: 'violations', name: 'Violations', icon: AlertTriangle },
                 { id: 'feedback', name: 'Feedback', icon: MessageSquare }
-              ].map((tab) => (
+              ] as const).map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
+                  onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center gap-2 py-4 px-1 border-b-2 font-medium text-sm ${activeTab === tab.id
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -629,7 +635,7 @@ const ExamReview: React.FC = () => {
                               <p className="text-sm text-red-700 mt-1">
                                 Detected at: {formatDate(violation.timestamp)}
                               </p>
-                              {violation.metadata && (
+                              {Boolean(violation.metadata) && (
                                 <div className="mt-2 text-xs text-red-600">
                                   <pre className="whitespace-pre-wrap">
                                     {JSON.stringify(violation.metadata, null, 2)}

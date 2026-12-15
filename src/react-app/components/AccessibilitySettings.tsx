@@ -1,8 +1,8 @@
 import React from 'react';
 import { 
   Accessibility, Type, Move, 
-  Volume2, Keyboard, MousePointer, 
-  CheckCircle, XCircle, Settings, HelpCircle, Eye
+  Volume2, Keyboard, MousePointer, Eye,
+  CheckCircle, XCircle, Settings, HelpCircle 
 } from 'lucide-react';
 import { useAccessibility } from '@/react-app/hooks/useAccessibility';
 

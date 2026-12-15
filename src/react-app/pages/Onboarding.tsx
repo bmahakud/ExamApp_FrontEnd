@@ -16,16 +16,14 @@ import {
   BookOpen,
   BarChart3,
   Shield,
-  Clock,
   Award,
 } from 'lucide-react';
-import { api } from '../hooks/useApi';
+import { api, getErrorMessage } from '../hooks/useApi';
 import { useAuthContext } from '../contexts/AuthContext';
 
 export default function Onboarding() {
   const { setUser } = useAuthContext();
   const [step, setStep] = useState(1);
-  const [choice, setChoice] = useState<'create' | 'join' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -67,19 +65,14 @@ export default function Onboarding() {
     if (googleProfile) {
       try {
         const profile = JSON.parse(googleProfile);
-        if (profile.email && !instituteData.contact_email) {
-          setInstituteData((prev) => ({ ...prev, contact_email: profile.email }));
+        if (profile.email) {
+          setInstituteData((prev) => prev.contact_email ? prev : { ...prev, contact_email: profile.email });
         }
       } catch (e) {
         console.error('Failed to parse google profile', e);
       }
     }
   }, [navigate]);
-
-  const handleChoice = (selectedChoice: 'create' | 'join') => {
-    setChoice(selectedChoice);
-    setStep(2);
-  };
 
   const handleInstituteInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -146,20 +139,11 @@ export default function Onboarding() {
       }
 
       setStep(3);
-    } catch (err: any) {
-      setError(
-        err.response?.data?.detail ||
-        err.response?.data?.name?.[0] ||
-        err.message ||
-        'Failed to create institute'
-      );
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to create institute'));
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSkip = () => {
-    navigate('/dashboard');
   };
 
   const handleComplete = () => {
@@ -341,7 +325,7 @@ export default function Onboarding() {
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => handleChoice('create')}
+                    onClick={() => setStep(2)}
                     className="w-full group relative overflow-hidden bg-gradient-to-br from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white rounded-2xl p-6 text-left transition-all shadow-xl shadow-indigo-500/25"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
@@ -359,44 +343,12 @@ export default function Onboarding() {
                     </div>
                   </motion.button>
 
-                  {/* Join Institute Option */}
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => handleChoice('join')}
-                    className="w-full group relative overflow-hidden bg-white border-2 border-slate-200 hover:border-indigo-300 rounded-2xl p-6 text-left transition-all shadow-lg hover:shadow-xl"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="flex-shrink-0 w-14 h-14 bg-gradient-to-br from-slate-100 to-slate-200 rounded-xl flex items-center justify-center group-hover:from-indigo-100 group-hover:to-violet-100 transition-colors">
-                        <Users className="w-7 h-7 text-indigo-600" />
-                      </div>
-                      <div className="flex-1">
-                        <h3 className="text-xl font-semibold text-slate-900 mb-1">
-                          Join Existing Institute
-                        </h3>
-                        <p className="text-slate-600 text-sm">
-                          Wait for an invitation or request to join
-                        </p>
-                      </div>
-                      <ArrowRight className="w-6 h-6 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
-                    </div>
-                  </motion.button>
-                </div>
-
-                <div className="mt-8 text-center">
-                  <button
-                    onClick={handleSkip}
-                    className="text-slate-500 hover:text-slate-700 text-sm font-medium transition-colors"
-                  >
-                    Skip for now →
-                  </button>
-                </div>
-              </motion.div>
+                </div>              </motion.div>
             )}
 
 
             {/* Step 2: Create Institute Form */}
-            {step === 2 && choice === 'create' && (
+            {step === 2 && (
               <motion.div
                 key="step2-create"
                 initial={{ opacity: 0, x: 20 }}
@@ -577,71 +529,6 @@ export default function Onboarding() {
                 </div>
               </motion.div>
             )}
-
-            {/* Step 2: Join Institute Info */}
-            {step === 2 && choice === 'join' && (
-              <motion.div
-                key="step2-join"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.3 }}
-              >
-                <button
-                  onClick={() => setStep(1)}
-                  className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition-colors group"
-                >
-                  <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                  Back
-                </button>
-
-                <div className="text-center">
-                  <motion.div
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: 'spring' }}
-                    className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-violet-500 to-purple-600 rounded-3xl mb-6 shadow-xl shadow-violet-500/30"
-                  >
-                    <Users className="w-10 h-10 text-white" />
-                  </motion.div>
-                  <h2 className="text-2xl font-bold text-slate-900 mb-4">Join an Institute</h2>
-                  <p className="text-slate-600 mb-8 max-w-md mx-auto">
-                    You'll need an invitation from an institute admin to join. Once they send you an invitation, you'll receive it via email.
-                  </p>
-
-                  <div className="bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-100 rounded-2xl p-6 mb-8 text-left">
-                    <h3 className="font-semibold text-indigo-900 mb-4 flex items-center gap-2">
-                      <Clock className="w-5 h-5" />
-                      What's next?
-                    </h3>
-                    <ul className="space-y-3">
-                      {[
-                        'Ask your institute admin to send you an invitation',
-                        'Check your email for the invitation link',
-                        'Accept the invitation to join the institute',
-                      ].map((item, index) => (
-                        <li key={index} className="flex items-start gap-3 text-sm text-indigo-700">
-                          <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <span className="text-xs font-semibold text-indigo-600">{index + 1}</span>
-                          </div>
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <motion.button
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    onClick={handleSkip}
-                    className="w-full py-3.5 px-6 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all"
-                  >
-                    Go to Dashboard
-                  </motion.button>
-                </div>
-              </motion.div>
-            )}
-
 
             {/* Step 3: Success */}
             {step === 3 && (

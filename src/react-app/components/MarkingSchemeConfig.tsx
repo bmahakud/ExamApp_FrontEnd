@@ -139,6 +139,7 @@ export default function MarkingSchemeConfig({
             }}
             onFocus={(e) => {
               e.target.style.borderColor = '#3f5fd4';
+              e.target.style.setProperty('--tw-ring-color', '#3f5fd4');
             }}
             onBlur={(e) => {
               e.target.style.borderColor = '#e5e7eb';
@@ -164,6 +165,7 @@ export default function MarkingSchemeConfig({
             }}
             onFocus={(e) => {
               e.target.style.borderColor = '#3f5fd4';
+              e.target.style.setProperty('--tw-ring-color', '#3f5fd4');
             }}
             onBlur={(e) => {
               e.target.style.borderColor = '#e5e7eb';
@@ -216,6 +218,7 @@ export default function MarkingSchemeConfig({
                   }}
                   onFocus={(e) => {
                     e.target.style.borderColor = '#3f5fd4';
+                    e.target.style.setProperty('--tw-ring-color', '#3f5fd4');
                   }}
                   onBlur={(e) => {
                     e.target.style.borderColor = '#e5e7eb';
@@ -247,6 +250,7 @@ export default function MarkingSchemeConfig({
                 }}
                 onFocus={(e) => {
                   e.target.style.borderColor = '#3f5fd4';
+                  e.target.style.setProperty('--tw-ring-color', '#3f5fd4');
                 }}
                 onBlur={(e) => {
                   e.target.style.borderColor = '#e5e7eb';
@@ -272,6 +276,7 @@ export default function MarkingSchemeConfig({
                 }}
                 onFocus={(e) => {
                   e.target.style.borderColor = '#3f5fd4';
+                  e.target.style.setProperty('--tw-ring-color', '#3f5fd4');
                 }}
                 onBlur={(e) => {
                   e.target.style.borderColor = '#e5e7eb';

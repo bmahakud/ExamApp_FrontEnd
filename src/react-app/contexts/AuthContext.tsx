@@ -35,6 +35,7 @@ interface User {
   username: string;
   email: string;
   full_name: string;
+  get_full_name?: string | null;
   first_name: string;
   last_name: string;
   role: string;
@@ -42,7 +43,6 @@ interface User {
   institute_name: string | null;
   center_id: string | null;
   center_name?: string | null;
-  get_full_name?: string | null;
   onboarding_required?: boolean;
   phone?: string;
   profile_picture?: string;
