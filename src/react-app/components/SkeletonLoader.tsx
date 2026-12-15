@@ -71,11 +71,11 @@ export const SkeletonCard: React.FC<{
           <SkeletonText lines={1} variant="lg" className="w-1/3" />
         </div>
       )}
-      {showContent && (
+      {children ?? (showContent && (
         <div className="p-5">
           <SkeletonText lines={3} />
         </div>
-      )}
+      ))}
       {showFooter && (
         <div className="p-5 border-t border-slate-200 dark:border-gray-700">
           <SkeletonText lines={1} variant="sm" className="w-1/4" />

@@ -40,7 +40,6 @@ interface SystemCheck {
   camera: boolean;
   fullscreen: boolean;
   notifications: boolean;
-  microphone: boolean;
 }
 
 const ExamAccess: React.FC = () => {
@@ -53,8 +52,7 @@ const ExamAccess: React.FC = () => {
   const [systemChecks, setSystemChecks] = useState<SystemCheck>({
     camera: false,
     fullscreen: false,
-    notifications: false,
-    microphone: false
+    notifications: false
   });
   const [timeRemaining, setTimeRemaining] = useState(0);
   const [canStart, setCanStart] = useState(false);
@@ -128,8 +126,7 @@ const ExamAccess: React.FC = () => {
     const checks: SystemCheck = {
       camera: !requiresCamera,
       fullscreen: !requiresFullscreen,
-      notifications: false,
-      microphone: !requiresCamera
+      notifications: false
     };
 
     // Check camera - improved permission handling
@@ -176,19 +173,6 @@ const ExamAccess: React.FC = () => {
 
     // Check notifications
     checks.notifications = 'Notification' in window && Notification.permission !== 'denied';
-
-    // Check microphone
-    if (requiresCamera) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        checks.microphone = true;
-        stream.getTracks().forEach(track => track.stop());
-      } catch (error) {
-        console.log('Microphone not available:', error);
-      }
-    } else {
-      checks.microphone = true;
-    }
 
     setSystemChecks(checks);
   };
@@ -591,21 +575,6 @@ const ExamAccess: React.FC = () => {
                   )}
                 </div>
 
-                <div className={`flex items-center gap-3 p-3 rounded-lg border ${systemChecks.microphone ? 'bg-green-50 border-green-200' : 'bg-yellow-50 border-yellow-200'
-                  }`}>
-                  <Camera className={`w-5 h-5 ${systemChecks.microphone ? 'text-green-600' : 'text-yellow-600'}`} />
-                  <div>
-                    <div className="font-medium text-gray-900">Microphone</div>
-                    <div className={`text-sm ${systemChecks.microphone ? 'text-green-600' : 'text-yellow-600'}`}>
-                      {systemChecks.microphone ? 'Available' : 'Optional'}
-                    </div>
-                  </div>
-                  {systemChecks.microphone ? (
-                    <CheckCircle className="w-5 h-5 text-green-600 ml-auto" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-yellow-600 ml-auto" />
-                  )}
-                </div>
               </div>
 
               {(!systemChecks.camera || !systemChecks.notifications) && (

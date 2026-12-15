@@ -17,7 +17,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthContext } from '../contexts/AuthContext';
 import { api } from '../hooks/useApi';
-import { getPublicExamLink, normalizeShareUrl } from '../utils/urlUtils';
+import { normalizeShareUrl } from '../utils/urlUtils';
+import { fetchExamInstituteSubdomain } from '../utils/publicExamLinks';
 import timezones from '@/shared/timezones';
 import DateTimeInput from '../components/common/DateTimeInput';
 
@@ -194,7 +195,7 @@ const getDefaultFormData = (): ExamFormData => ({
   start_date: '',
   end_date: '',
   duration_minutes: 60,
-  max_attempts: 2,
+  max_attempts: 1,
   passing_marks: 50,
   is_published: false,
   allow_negative_marking: false,
@@ -263,6 +264,7 @@ export default function ExamCreation() {
   const [, setPatternOption] = useState<'template' | null>('template');
   const [, setPatternQuestions] = useState<any[]>([]);
   const [publicLinkInfo, setPublicLinkInfo] = useState<PublicLinkInfo | null>(null);
+  const [shareInstitute, setShareInstitute] = useState<{ examId: string; subdomain: string | null } | null>(null);
   const [publicLinkLoading, setPublicLinkLoading] = useState(false);
   const [publicLinkError, setPublicLinkError] = useState<string | null>(null);
   const [publicLinkCopyMessage, setPublicLinkCopyMessage] = useState<string | null>(null);
@@ -375,6 +377,8 @@ export default function ExamCreation() {
       setLoading(true);
       const response = await api.get(`/exams/exams/${examId}/`);
       const exam = response.data;
+      const ownerSubdomain = await fetchExamInstituteSubdomain(exam.institute ?? exam.institute_id);
+      setShareInstitute({ examId: String(examId), subdomain: ownerSubdomain });
       let resolvedTimezone = userDefaultTimezone;
       if (exam.timezone && typeof exam.timezone === 'string') {
         if (exam.timezone === 'UTC' && userDefaultTimezone !== 'UTC') {
@@ -391,7 +395,7 @@ export default function ExamCreation() {
         start_date: formatDateTimeLocal(exam.start_date, resolvedTimezone),
         end_date: formatDateTimeLocal(exam.end_date, resolvedTimezone),
         duration_minutes: exam.duration_minutes || 60,
-        max_attempts: exam.max_attempts || 2,
+        max_attempts: exam.max_attempts || 1,
         passing_marks: exam.passing_marks || 50,
         is_published: exam.is_published || false,
         allow_negative_marking: exam.allow_negative_marking || false,
@@ -699,11 +703,14 @@ export default function ExamCreation() {
     }
   };
 
+  const publicShareUrl = normalizeShareUrl(
+    publicLinkInfo?.share_url ||
+      (publicLinkInfo?.token ? `/public-exam/${publicLinkInfo.token}` : ''),
+    shareInstitute?.examId === String(examId) ? shareInstitute.subdomain : null,
+  );
+
   const handleCopyPublicLink = async () => {
-    const link = normalizeShareUrl(
-      publicLinkInfo?.share_url ||
-      (publicLinkInfo?.token ? getPublicExamLink(publicLinkInfo.token) : '')
-    );
+    const link = publicShareUrl;
     if (!link) return;
 
     try {
@@ -1095,6 +1102,35 @@ export default function ExamCreation() {
                 {errors.duration_minutes && (
                   <p className="text-red-600 text-xs mt-1 flex items-center gap-1">
                     <AlertCircle className="w-3 h-3" /> {errors.duration_minutes}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Max Attempts *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={formData.max_attempts}
+                  onChange={(e) => {
+                    const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                    setFormData(prev => ({ ...prev, max_attempts: val }));
+                    if (errors.max_attempts) {
+                      setErrors(prev => {
+                        const next = { ...prev };
+                        delete next.max_attempts;
+                        return next;
+                      });
+                    }
+                  }}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors ${errors.max_attempts ? 'border-red-300' : 'border-slate-300'
+                    }`}
+                />
+                {errors.max_attempts && (
+                  <p className="text-red-600 text-xs mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" /> {errors.max_attempts}
                   </p>
                 )}
               </div>
@@ -1800,7 +1836,7 @@ export default function ExamCreation() {
                           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                             <div className="flex-1">
                               <p className="text-xs font-medium text-slate-600">Shareable URL</p>
-                              <p className="text-sm font-semibold text-blue-900 break-all">{normalizeShareUrl(publicLinkInfo.share_url)}</p>
+                              <p className="text-sm font-semibold text-blue-900 break-all">{publicShareUrl}</p>
                             </div>
                             <div className="flex items-center gap-2">
                               <button

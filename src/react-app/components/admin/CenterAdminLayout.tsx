@@ -13,8 +13,10 @@ import {
     Settings as SettingsIcon,
     Layers,
     User as UserIcon,
+    HelpCircle,
 } from "lucide-react";
 import { useAuthContext } from "../../contexts/AuthContext";
+import { useOnboardingTour } from "../../contexts/OnboardingTourContext";
 import { useBranding } from "../../hooks/useBranding";
 import BrandLogo from "../common/BrandLogo";
 
@@ -35,6 +37,7 @@ export default function CenterAdminLayout({ children }: CenterAdminLayoutProps) 
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const { user, logout } = useAuthContext();
+    const { startTour } = useOnboardingTour();
     const branding = useBranding();
     const navigate = useNavigate();
     const location = useLocation();
@@ -192,6 +195,14 @@ export default function CenterAdminLayout({ children }: CenterAdminLayoutProps) 
                             </div>
                         </div>
                         <div className="flex items-center gap-3">
+                            <button
+                                onClick={startTour}
+                                aria-label="Start Tour"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg transition-colors"
+                            >
+                                <HelpCircle className="h-4 w-4" />
+                                <span className="hidden sm:inline">Tour</span>
+                            </button>
                             <div className="text-right hidden sm:block">
                                 <p className="text-sm font-medium text-slate-900">{user?.full_name || user?.get_full_name || user?.email}</p>
                                 <p className="text-xs text-slate-500">Center Admin</p>

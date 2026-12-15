@@ -30,7 +30,10 @@ interface AnswerKeyJob {
 
 interface AnswerKeyRow {
     id: number;
+    section_id?: number | null;
+    section_name?: string;
     question_number: number;
+    matched_question_number?: number | null;
     subject?: string;
     extracted_answer: string;
     extracted_answer_text?: string | null;
@@ -70,6 +73,7 @@ export default function AnswerKeyUploadPage() {
 
     const [phase, setPhase] = useState<Phase>('select');
     const [file, setFile] = useState<File | null>(null);
+    const [sourcePdfUrl, setSourcePdfUrl] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -86,6 +90,17 @@ export default function AnswerKeyUploadPage() {
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
     const [errorsOpen, setErrorsOpen] = useState(false);
+
+    useEffect(() => {
+        if (!file || !/\.pdf$/i.test(file.name)) {
+            setSourcePdfUrl(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(file);
+        setSourcePdfUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
 
     // Fetch exam for header context
     useEffect(() => {
@@ -368,6 +383,16 @@ export default function AnswerKeyUploadPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
+                        {sourcePdfUrl && (
+                            <a
+                                href={sourcePdfUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+                            >
+                                Open source PDF
+                            </a>
+                        )}
                         <button
                             onClick={() => navigate(`/exams/${examId}`)}
                             className="px-5 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800"
@@ -401,30 +426,116 @@ export default function AnswerKeyUploadPage() {
                             </div>
                         </div>
 
-                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                            <table className="w-full text-sm">
-                                <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wide">
-                                    <tr>
-                                        <th className="px-4 py-3 text-left font-semibold w-16">Q#</th>
-                                        <th className="px-4 py-3 text-left font-semibold w-72">Current answer</th>
-                                        <th className="px-4 py-3 text-left font-semibold">Extracted answer</th>
-                                        <th className="px-4 py-3 text-left font-semibold w-32">Status</th>
-                                        <th className="px-4 py-3 text-center font-semibold w-24">Skip</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {rows.map((row) => (
-                                        <ReviewRow
-                                            key={row.id}
-                                            row={row}
-                                            saving={rowSavingId === row.id}
-                                            justSaved={rowSavedId === row.id}
-                                            onPatch={(patch) => patchRow(row.id, patch)}
-                                        />
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        {(() => {
+                            type SectionGroup = {
+                                key: string;
+                                sectionId: number | null;
+                                sectionName: string;
+                                subject: string;
+                                rows: AnswerKeyRow[];
+                                minQuestion: number;
+                            };
+                            const groupMap = new Map<string, SectionGroup>();
+                            for (const row of rows) {
+                                const isUnmatchedGroup = row.section_id === null || row.section_id === undefined;
+                                const key = isUnmatchedGroup ? 'unmatched' : String(row.section_id);
+                                const qNum = row.matched_question_number ?? row.question_number;
+                                const existing = groupMap.get(key);
+                                if (existing) {
+                                    existing.rows.push(row);
+                                    if (qNum < existing.minQuestion) existing.minQuestion = qNum;
+                                    if (!existing.subject && row.subject) existing.subject = row.subject;
+                                } else {
+                                    groupMap.set(key, {
+                                        key,
+                                        sectionId: row.section_id ?? null,
+                                        sectionName: isUnmatchedGroup
+                                            ? 'Unmatched / Review Needed'
+                                            : row.section_name || `Section ${row.section_id}`,
+                                        subject: row.subject || '',
+                                        rows: [row],
+                                        minQuestion: qNum,
+                                    });
+                                }
+                            }
+                            const sectionGroups = Array.from(groupMap.values()).sort((a, b) => {
+                                if (a.key === 'unmatched') return 1;
+                                if (b.key === 'unmatched') return -1;
+                                if (a.minQuestion !== b.minQuestion) return a.minQuestion - b.minQuestion;
+                                return (a.sectionId ?? 0) - (b.sectionId ?? 0);
+                            });
+
+                            return (
+                                <div className="space-y-4">
+                                    {sectionGroups.map((group) => {
+                                        const matchedCount = group.rows.filter((r) => r.match_status === 'matched').length;
+                                        const flaggedCount = group.rows.filter(
+                                            (r) => r.match_status === 'unmatched' || (r.review_flags?.length ?? 0) > 0
+                                        ).length;
+
+                                        return (
+                                            <details
+                                                key={group.key}
+                                                open
+                                                className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm group"
+                                            >
+                                                <summary className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 border-b border-slate-200 cursor-pointer select-none list-none">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-180" />
+                                                        <span className="font-semibold text-slate-900 text-sm">
+                                                            {group.sectionName}
+                                                        </span>
+                                                        {group.subject && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                                {group.subject}
+                                                            </span>
+                                                        )}
+                                                        <span className="text-xs text-slate-500">
+                                                            {group.rows.length} answer{group.rows.length === 1 ? '' : 's'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 text-xs">
+                                                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                                                            {matchedCount} matched
+                                                        </span>
+                                                        {flaggedCount > 0 && (
+                                                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">
+                                                                {flaggedCount} flagged
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </summary>
+
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-sm">
+                                                        <thead className="bg-slate-50/70 text-slate-500 uppercase text-[11px] tracking-wide">
+                                                            <tr>
+                                                                <th className="px-4 py-3 text-left font-semibold w-24">Q#</th>
+                                                                <th className="px-4 py-3 text-left font-semibold w-72">Current answer</th>
+                                                                <th className="px-4 py-3 text-left font-semibold">Extracted answer</th>
+                                                                <th className="px-4 py-3 text-left font-semibold w-32">Status</th>
+                                                                <th className="px-4 py-3 text-center font-semibold w-24">Skip</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody className="divide-y divide-slate-100">
+                                                            {group.rows.map((row) => (
+                                                                <ReviewRow
+                                                                    key={row.id}
+                                                                    row={row}
+                                                                    saving={rowSavingId === row.id}
+                                                                    justSaved={rowSavedId === row.id}
+                                                                    onPatch={(patch) => patchRow(row.id, patch)}
+                                                                />
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </details>
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })()}
                     </div>
                 </div>
 
@@ -579,21 +690,29 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
     };
 
     const isUnmatched = row.match_status === 'unmatched';
+    const hasNumericalWarning = row.review_flags?.some((flag) => /numerical answer/i.test(flag));
     const hasMath = (val: string) => /\$|\\/.test(val || '');
     const currentAnswerText = row.current_answer_text?.trim();
     const extractedAnswerText = draft.trim() === row.extracted_answer.trim()
         ? row.extracted_answer_text?.trim()
         : undefined;
     const currentAnswer = row.current_answer?.trim();
-    const isOptionLabel = /^(?:[a-z]|option\s+(?:[a-z]|\d+))$/i.test(currentAnswer ?? '');
-    const savedAnswerText = currentAnswerText || (isOptionLabel ? undefined : currentAnswer);
-    const canPreviewExtractedText = !currentAnswer && !row.skip && !isUnmatched;
-    const displayedCurrentAnswer = savedAnswerText || (canPreviewExtractedText ? extractedAnswerText : undefined);
+    const savedAnswerText = currentAnswerText || currentAnswer;
+    const pendingAnswerText = !savedAnswerText && !row.skip && !isUnmatched
+        ? extractedAnswerText || draft.trim()
+        : undefined;
+    const displayedCurrentAnswer = savedAnswerText || pendingAnswerText;
 
     return (
         <tr className={`${isUnmatched ? 'bg-amber-50/40' : ''} ${row.skip ? 'opacity-50' : ''}`}>
             <td className="px-4 py-3 font-mono font-semibold text-slate-700">
-                <div>Q{row.question_number}</div>
+                <div>Q{row.matched_question_number ?? row.question_number}</div>
+                {row.matched_question_number != null &&
+                    row.matched_question_number !== row.question_number && (
+                        <div className="text-[11px] font-sans font-normal text-slate-500">
+                            Key #{row.question_number}
+                        </div>
+                    )}
                 {row.subject && (
                     <div className="text-[11px] font-sans font-normal text-slate-400">{row.subject}</div>
                 )}
@@ -601,10 +720,13 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
             <td className="px-4 py-3 text-slate-600">
                 {displayedCurrentAnswer ? (
                     <div className="break-words">
+                        {pendingAnswerText && (
+                            <div className="text-[11px] text-slate-500">Extracted · not applied</div>
+                        )}
                         <LaTeXRenderer content={displayedCurrentAnswer} inline />
                     </div>
                 ) : (
-                    <span className="text-slate-400 italic">empty</span>
+                    <span className="text-slate-400 italic">No saved answer</span>
                 )}
             </td>
             <td className="px-4 py-3">
@@ -621,19 +743,24 @@ function ReviewRow({ row, saving, justSaved, onPatch }: ReviewRowProps) {
                                     (e.target as HTMLInputElement).blur();
                                 }
                             }}
-                            placeholder='e.g. "A" or "$80 \mu \mathrm{C}$"'
+                            placeholder={hasNumericalWarning ? 'Enter a number' : 'Enter the extracted answer'}
                             disabled={row.skip || row.is_applied}
                             className="flex-1 px-3 py-1.5 text-sm font-mono rounded-md border border-slate-200 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 outline-none disabled:bg-slate-50 disabled:text-slate-400"
                         />
                         {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
                         {justSaved && !saving && <CheckCircle className="h-3.5 w-3.5 text-green-500" />}
                     </div>
+                    {hasNumericalWarning && !row.skip && !row.is_applied && (
+                        <p className="text-xs text-amber-800">
+                            Check the symbol in the source PDF. Enter the number in the unit requested by the question,
+                            without typing the unit.
+                        </p>
+                    )}
                     {((draft.trim() && (hasMath(draft) || !isFocused)) || extractedAnswerText) && (
                         <div className="flex items-baseline gap-1.5 text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1">
                             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Preview:</span>
                             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 break-words font-sans text-slate-800">
-                                {draft.trim() && <LaTeXRenderer content={draft} inline />}
-                                {extractedAnswerText && <LaTeXRenderer content={extractedAnswerText} inline />}
+                                <LaTeXRenderer content={extractedAnswerText || draft} inline />
                             </div>
                         </div>
                     )}

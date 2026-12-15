@@ -14,8 +14,10 @@ import {
     ClipboardCheck,
     BarChart3,
     User as UserIcon,
+    HelpCircle,
 } from "lucide-react";
 import { useAuthContext } from "../../contexts/AuthContext";
+import { useOnboardingTour } from "../../contexts/OnboardingTourContext";
 import { useBranding } from "../../hooks/useBranding";
 import BrandLogo from "../common/BrandLogo";
 
@@ -37,6 +39,7 @@ export default function TeacherLayout({ children }: TeacherLayoutProps) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const { user, logout } = useAuthContext();
+    const { startTour } = useOnboardingTour();
     const branding = useBranding();
     const navigate = useNavigate();
     const location = useLocation();
@@ -195,6 +198,14 @@ export default function TeacherLayout({ children }: TeacherLayoutProps) {
                             </div>
                         </div>
                         <div className="flex items-center gap-3">
+                            <button
+                                onClick={startTour}
+                                aria-label="Start Tour"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                            >
+                                <HelpCircle className="h-4 w-4" />
+                                <span className="hidden sm:inline">Tour</span>
+                            </button>
                             <div className="text-right hidden sm:block">
                                 <p className="text-sm font-medium text-slate-900">{user?.full_name || user?.get_full_name || user?.email}</p>
                                 <p className="text-xs text-slate-500">Teacher Account</p>

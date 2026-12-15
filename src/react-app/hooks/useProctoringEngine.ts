@@ -71,7 +71,7 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
     const {
         attemptId,
         screenshotIntervalMs = 15000,
-        audioCheckIntervalMs = 1000,
+        audioCheckIntervalMs = 500,
         audioNoiseThreshold = 25,
         audioVoiceThreshold = 45,
         enableCamera = true,
@@ -88,9 +88,12 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
     const audioContextRef = useRef<AudioContext | null>(null);
     const analyserRef = useRef<AnalyserNode | null>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+    const clipTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const cameraRequestRef = useRef(0);
     const screenshotTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const audioTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const violationCooldownsRef = useRef<Record<string, number>>({});
+    const sustainedNoiseMsRef = useRef(0);
     const isMountedRef = useRef(true);
     const uploadFailCountRef = useRef(0);
     const captureFnRef = useRef<(() => Promise<void>) | null>(null);
@@ -137,6 +140,7 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
         message: string,
         source: ProctoringViolation['source'],
         cooldownMs = 15000,
+        extraMetadata?: Record<string, unknown>,
     ) => {
         const now = Date.now();
         const last = violationCooldownsRef.current[type] ?? 0;
@@ -160,7 +164,7 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
         // Async: report to backend (best-effort, don't await)
         api.post(`/exams/attempts/${attemptId}/violations/`, {
             violation_type: type,
-            metadata: { confidence, message, source },
+            metadata: { confidence, message, source, ...(extraMetadata ?? {}) },
         }).catch(() => {/* silent */ });
     }, [attemptId, onViolation, onStatusChange, markIncident]);
 
@@ -168,6 +172,7 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
 
     const startCamera = useCallback(async () => {
         if (!enableCamera || streamRef.current) return;
+        const request = ++cameraRequestRef.current;
         updateStatus({ camera: 'requesting' });
 
         try {
@@ -187,7 +192,10 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
             };
 
             const stream = await navigator.mediaDevices.getUserMedia(constraints);
-            if (!isMountedRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
+            if (request !== cameraRequestRef.current) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
 
             streamRef.current = stream;
 
@@ -203,10 +211,13 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
             if (enableAudio) {
                 try {
                     const audioCtx = new AudioContext();
+                    if (audioCtx.state === 'suspended') {
+                        await audioCtx.resume();
+                    }
                     audioContextRef.current = audioCtx;
                     const source = audioCtx.createMediaStreamSource(stream);
                     const analyser = audioCtx.createAnalyser();
-                    analyser.fftSize = 256;
+                    analyser.fftSize = 2048;
                     analyser.smoothingTimeConstant = 0.8;
                     source.connect(analyser);
                     analyserRef.current = analyser;
@@ -215,10 +226,17 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
                 }
             }
 
-            // Set up video recording if requested
-            if (enableVideoRecording && MediaRecorder.isTypeSupported('video/webm')) {
+            // Set up video (+ audio) recording if requested
+            if (enableVideoRecording && typeof MediaRecorder !== 'undefined') {
                 try {
-                    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 250000 });
+                    const mimeCandidates = enableAudio
+                        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+                        : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+                    const supportedMime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m));
+                    const recorderOptions: MediaRecorderOptions = supportedMime
+                        ? { mimeType: supportedMime, videoBitsPerSecond: 250000 }
+                        : { videoBitsPerSecond: 250000 };
+                    const recorder = new MediaRecorder(stream, recorderOptions);
                     const chunks: Blob[] = [];
 
                     recorder.ondataavailable = (e) => {
@@ -239,14 +257,14 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
 
                     // Record in 30s chunks to make uploads more reliable (smaller files)
                     recorder.start();
-                    const chunkInterval = setInterval(() => {
+                    clipTimerRef.current = setInterval(() => {
                         if (recorder.state === 'recording') {
                             console.log('[Proctoring] Closing video chunk for upload...');
                             recorder.stop();
                             // Small delay to allow stop event to finish before restarting
                             setTimeout(() => {
-                                if (mediaRecorderRef.current && isMountedRef.current) {
-                                    mediaRecorderRef.current.start();
+                                if (mediaRecorderRef.current === recorder && isMountedRef.current) {
+                                    recorder.start();
                                 }
                             }, 100);
                         }
@@ -255,13 +273,13 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
                     mediaRecorderRef.current = recorder;
                     updateStatus({ recording: 'recording' });
 
-                    return () => clearInterval(chunkInterval);
                 } catch {
                     updateStatus({ recording: 'error' });
                 }
             }
 
         } catch (err: unknown) {
+            if (request !== cameraRequestRef.current) return;
             const msg = err instanceof Error ? err.message : 'Unknown error';
             const isDenied = msg.includes('Permission denied') || msg.includes('NotAllowedError');
             updateStatus({ camera: isDenied ? 'denied' : 'error', audio: isDenied ? 'denied' : 'error' });
@@ -338,30 +356,51 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
         const analyser = analyserRef.current;
         if (!analyser) return;
 
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
-        analyser.getByteFrequencyData(dataArray);
-
-        // 1. Calculate overall Volume (RMS) -> normalized 0-100
-        const rms = Math.sqrt(dataArray.reduce((sum, v) => sum + v * v, 0) / dataArray.length);
-        const normalized = Math.min(100, Math.round((rms / 128) * 100));
-
-        // 2. WHISPERING / SPEECH DETECTION (Refined frequency range analysis)
-        // Focus on bins 10-60 (approx 400Hz - 2500Hz) where speech power is concentrated
-        const speechBins = Array.from(dataArray.slice(10, 60));
-        const speechAvg = speechBins.reduce((a, b) => a + b, 0) / speechBins.length;
-
-        // Thresholds: Lowered for discrete whispering/talking
-        const isVoice = speechAvg > (audioVoiceThreshold / 100) * 80; // More sensitive
-        const isNoise = normalized > audioNoiseThreshold;
-
-        updateStatus({ audioLevel: normalized, isVoiceDetected: isVoice });
-
-        if (isVoice) {
-            fireViolation('audio_voice_detected', 0.85, `VOICE DETECTED: Possible unauthorized talking or whispering (Level: ${normalized}%)`, 'audio', 30000);
-        } else if (isNoise) {
-            fireViolation('audio_noise', 0.5, `HIGH NOISE: Background noise level exceeded (Level: ${normalized}%)`, 'audio', 45000);
+        // Time-domain RMS & decibel calculation
+        const timeDomain = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(timeDomain);
+        let sumSquares = 0;
+        for (let i = 0; i < timeDomain.length; i++) {
+            sumSquares += timeDomain[i] * timeDomain[i];
         }
-    }, [audioNoiseThreshold, audioVoiceThreshold, updateStatus, fireViolation]);
+        const rms = Math.sqrt(sumSquares / timeDomain.length);
+        const db = rms > 0 ? Math.round(20 * Math.log10(rms)) : -100;
+        const normalized = Math.min(100, Math.round(rms * 250));
+
+        // Frequency-domain speech detection (approx 400Hz - 2500Hz)
+        const freqArray = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(freqArray);
+        const speechBins = Array.from(freqArray.slice(18, 120));
+        const speechAvg = speechBins.length > 0
+            ? speechBins.reduce((a, b) => a + b, 0) / speechBins.length
+            : 0;
+
+        const isVoice = speechAvg > (audioVoiceThreshold / 100) * 80;
+        const isExcessiveNoise = rms > 0.15 || db > -25;
+
+        if (isExcessiveNoise) {
+            sustainedNoiseMsRef.current += audioCheckIntervalMs;
+        } else {
+            sustainedNoiseMsRef.current = 0;
+        }
+
+        updateStatus({ audioLevel: normalized, isVoiceDetected: isVoice || isExcessiveNoise });
+
+        if (sustainedNoiseMsRef.current >= 2000) {
+            const durationMs = sustainedNoiseMsRef.current;
+            sustainedNoiseMsRef.current = 0;
+            fireViolation(
+                'audio_noise',
+                0.85,
+                `EXCESSIVE SOUND DETECTED: Sustained background noise (${db} dB). Please keep your environment quiet.`,
+                'audio',
+                12000,
+                { db, duration_ms: durationMs },
+            );
+        } else if (isVoice) {
+            fireViolation('audio_voice_detected', 0.85, `VOICE DETECTED: Possible unauthorized talking or whispering (Level: ${normalized}%)`, 'audio', 30000);
+        }
+    }, [audioCheckIntervalMs, audioVoiceThreshold, updateStatus, fireViolation]);
 
     // ─── Upload video clip ─────────────────────────────────────────────────────
 
@@ -380,23 +419,29 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
 
     // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
+    const releaseMedia = useCallback(() => {
+        cameraRequestRef.current += 1;
+        if (screenshotTimerRef.current) clearInterval(screenshotTimerRef.current);
+        if (audioTimerRef.current) clearInterval(audioTimerRef.current);
+        if (clipTimerRef.current) clearInterval(clipTimerRef.current);
+        const recorder = mediaRecorderRef.current;
+        mediaRecorderRef.current = null;
+        if (recorder?.state === 'recording') recorder.stop();
+        const audioContext = audioContextRef.current;
+        audioContextRef.current = null;
+        if (audioContext && audioContext.state !== 'closed') void audioContext.close();
+        analyserRef.current = null;
+        streamRef.current?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+    }, []);
+
     useEffect(() => {
         isMountedRef.current = true;
-        startCamera();
+        void startCamera();
 
         return () => {
             isMountedRef.current = false;
-
-            // Stop screenshot loop
-            if (screenshotTimerRef.current) clearInterval(screenshotTimerRef.current);
-            // Stop audio loop
-            if (audioTimerRef.current) clearInterval(audioTimerRef.current);
-            // Stop recorder
-            if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-            // Close audio context
-            if (audioContextRef.current) audioContextRef.current.close();
-            // Stop all tracks
-            streamRef.current?.getTracks().forEach(t => t.stop());
+            releaseMedia();
         };
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -471,13 +516,9 @@ const useProctoringEngine = (options: ProctoringEngineOptions) => {
     }, [captureAndAnalyzeScreenshot]);
 
     const stopProctoring = useCallback(() => {
-        if (screenshotTimerRef.current) clearInterval(screenshotTimerRef.current);
-        if (audioTimerRef.current) clearInterval(audioTimerRef.current);
-        if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
-        if (audioContextRef.current) audioContextRef.current.close();
-        streamRef.current?.getTracks().forEach(t => t.stop());
+        releaseMedia();
         updateStatus({ camera: 'idle', audio: 'idle', recording: 'idle' });
-    }, [updateStatus]);
+    }, [releaseMedia, updateStatus]);
 
     return {
         /** Attach to a <video> element to show the live feed */

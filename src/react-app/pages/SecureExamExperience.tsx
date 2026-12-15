@@ -152,7 +152,7 @@ const ConfirmSubmitModal: React.FC<ConfirmSubmitModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 20 }}
             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            className="bg-white dark:bg-slate-900 rounded-[28px] shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-8"
+            className="bg-white dark:bg-slate-900 rounded-[28px] shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md max-h-[85dvh] overflow-y-auto p-4 sm:p-8"
           >
             {/* Icon */}
             <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/40 flex items-center justify-center mx-auto mb-6">
@@ -193,14 +193,14 @@ const ConfirmSubmitModal: React.FC<ConfirmSubmitModalProps> = ({
               <button
                 onClick={onCancel}
                 disabled={isSubmitting}
-                className="flex-1 px-6 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all disabled:opacity-50"
+                className="flex-1 min-h-11 px-3 py-3 sm:px-6 rounded-2xl border-2 border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all disabled:opacity-50"
               >
                 No, Resume
               </button>
               <button
                 onClick={onConfirm}
                 disabled={isSubmitting}
-                className="flex-1 px-6 py-3 rounded-2xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                className="flex-1 min-h-11 px-3 py-3 sm:px-6 rounded-2xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -254,6 +254,7 @@ const SecureExamExperience: React.FC = () => {
 
   // Pre-exam flow states
   const [examStarted, setExamStarted] = useState(false);
+  const [showQuestionNavigator, setShowQuestionNavigator] = useState(false);
 
   // Deadline-based timer: absolute ms timestamp when exam ends
   const deadlineRef = useRef<number | null>(null);
@@ -266,18 +267,33 @@ const SecureExamExperience: React.FC = () => {
     logViolation,
     violations,
     violationCount,
-    isDisqualified,
+    serverDisqualified,
+    violationReportingFailed,
     isFullscreen,
-    requestFullscreen
+    requestFullscreen,
+    exitFullscreen,
   } = useExamSecurity(parseInt(attemptId!), {
     maxViolations: examAttempt?.max_violations_allowed || 10,
-    enableTabMonitoring: examAttempt ? !examAttempt.exam.allow_tab_switching : true,
+    enableTabMonitoring: Boolean(examAttempt && !examAttempt.exam.allow_tab_switching),
     enableFullscreenEnforcement: examAttempt?.exam.require_fullscreen || false,
     enableCopyPasteBlocking: examAttempt?.exam.disable_copy_paste || false,
     enableRightClickBlocking: examAttempt?.exam.disable_right_click || false,
     enableContextMenuBlocking: examAttempt?.exam.disable_right_click || false,
+    enableShortcutMonitoring: Boolean(examAttempt && (
+      examAttempt.exam.require_fullscreen || !examAttempt.exam.allow_tab_switching ||
+      examAttempt.exam.disable_copy_paste || examAttempt.exam.disable_right_click
+    )),
     initialViolationCount: examAttempt?.violations_count || 0
   });
+
+  const viewResults = useCallback(() => {
+    void exitFullscreen();
+    navigate(`/exam-results/${attemptId}`, { replace: true });
+  }, [attemptId, exitFullscreen, navigate]);
+
+  useEffect(() => {
+    if (serverDisqualified) viewResults();
+  }, [serverDisqualified, viewResults]);
 
   // Load exam data on mount
   useEffect(() => {
@@ -328,7 +344,7 @@ const SecureExamExperience: React.FC = () => {
         }
         if (isAttemptSubmitted(refreshed)) {
           if (expiredRef.current) confirmExpiry();
-          else navigate(`/exam-results/${attemptId}`, { replace: true });
+          else viewResults();
           return;
         }
 
@@ -369,7 +385,7 @@ const SecureExamExperience: React.FC = () => {
         if (latest.status === 'auto_submitted') {
           confirmExpiry();
         } else if (isAttemptSubmitted(latest) && !expiredRef.current) {
-          navigate(`/exam-results/${attemptId}`, { replace: true });
+          viewResults();
         }
       } catch (err) {
         console.error('Failed to verify exam attempt status:', err);
@@ -420,7 +436,7 @@ const SecureExamExperience: React.FC = () => {
         return;
       }
       if (isAttemptSubmitted(attemptData)) {
-        navigate(`/exam-results/${attemptId}`, { replace: true });
+        viewResults();
         return;
       }
 
@@ -579,6 +595,7 @@ const SecureExamExperience: React.FC = () => {
   const confirmExpiry = () => {
     expiredRef.current = true;
     setExpiryStatus('confirmed');
+    void exitFullscreen();
   };
 
   const handleSubmit = async (timerExpired = false) => {
@@ -586,6 +603,7 @@ const SecureExamExperience: React.FC = () => {
     if (timerExpired) {
       expiredRef.current = true;
       setExpiryStatus('submitting');
+      void exitFullscreen();
     }
     if (submissionInFlightRef.current) return;
 
@@ -598,7 +616,7 @@ const SecureExamExperience: React.FC = () => {
         is_early_submission: !timerExpired,
       }, { timeout: 30_000 });
       if (expiredRef.current) confirmExpiry();
-      else navigate(`/exam-results/${attemptId}`, { replace: true });
+      else viewResults();
     } catch (error: any) {
       if (error.response?.data?.code === 'exam_time_expired') {
         confirmExpiry();
@@ -686,7 +704,7 @@ const SecureExamExperience: React.FC = () => {
     return (
       <ExamExpiryNotice
         status={expiryStatus}
-        onViewResults={() => navigate(`/exam-results/${attemptId}`, { replace: true })}
+        onViewResults={viewResults}
       />
     );
   }
@@ -705,10 +723,20 @@ const SecureExamExperience: React.FC = () => {
   // ── Main UI ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="h-screen flex flex-col bg-slate-100 dark:bg-slate-950 select-none">
+    <div className="flex min-h-dvh flex-col bg-slate-100 md:h-dvh dark:bg-slate-950 select-none">
+      {examAttempt?.exam.require_fullscreen && !isFullscreen && (
+        <div className="bg-amber-50 px-4 py-2 text-sm text-amber-900" role="status">
+          Fullscreen is required. <button type="button" className="font-semibold underline" onClick={() => void requestFullscreen()}>Restore fullscreen</button>
+        </div>
+      )}
+      {violationReportingFailed && (
+        <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900" role="status">
+          The server did not confirm at least one proctoring event. You can continue your exam.
+        </p>
+      )}
       {/* Premium Header */}
-      <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-6 z-30 shadow-sm transition-all">
-        <div className="flex items-center gap-6">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 md:h-16 md:flex-nowrap md:px-6 z-30 shadow-sm transition-all">
+        <div className="flex min-w-0 items-center gap-2 md:gap-6">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
               <ShieldCheck className="w-5 h-5" />
@@ -720,7 +748,7 @@ const SecureExamExperience: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-8">
+        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap md:gap-8">
           <div className="hidden md:flex items-center gap-4">
             <div className="text-right">
               <p className="text-[10px] text-slate-400 uppercase font-bold tracking-tight">Status</p>
@@ -747,7 +775,7 @@ const SecureExamExperience: React.FC = () => {
 
           {/* Timer — no pause button (server controls time) */}
           <div className="flex items-center gap-3 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-            <div className="flex items-center gap-3 px-4 py-1.5 rounded-lg bg-white dark:bg-slate-900 shadow-sm border border-slate-200 dark:border-slate-700 min-w-[120px] justify-center">
+            <div className="flex items-center gap-3 px-4 py-1.5 rounded-lg bg-white dark:bg-slate-900 shadow-sm border border-slate-200 dark:border-slate-700 min-w-0 md:min-w-[120px] justify-center">
               <Clock className={`w-4 h-4 ${timeRemaining < 300 ? 'text-red-500 animate-pulse' : 'text-blue-600'}`} />
               <span className={`text-lg font-mono font-bold leading-none ${timeRemaining < 300 ? 'text-red-600' : 'text-slate-900 dark:text-white'}`}>
                 {formatTime(timeRemaining)}
@@ -755,11 +783,13 @@ const SecureExamExperience: React.FC = () => {
             </div>
           </div>
 
+          <button type="button" aria-expanded={showQuestionNavigator} aria-controls="exam-question-navigator" onClick={() => setShowQuestionNavigator(open => !open)} className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-semibold md:hidden">Questions</button>
+
           {/* Final Submit button → opens confirmation modal */}
           <button
             onClick={handleSubmitRequest}
             disabled={isSubmitting}
-            className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
+            className="min-h-11 px-3 py-2.5 md:px-6 bg-blue-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
           >
             {isSubmitting
               ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -771,9 +801,9 @@ const SecureExamExperience: React.FC = () => {
       </header>
 
       {/* Main Layout Area */}
-      <main className="flex-1 flex overflow-hidden p-6 gap-6">
+      <main className="relative flex min-h-0 flex-1 gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:gap-6 md:overflow-hidden md:p-6">
         {/* Center: Question Area */}
-        <section className="flex-1 flex flex-col gap-6 overflow-hidden">
+        <section className="flex min-w-0 flex-1 flex-col gap-3 md:gap-6 md:overflow-hidden">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentQuestionIndex}
@@ -784,7 +814,7 @@ const SecureExamExperience: React.FC = () => {
               className="flex-1 bg-white dark:bg-slate-900 rounded-[32px] border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none flex flex-col overflow-hidden"
             >
               {/* Question Header */}
-              <div className="px-8 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 dark:border-slate-800 sm:px-5 md:px-8 md:py-5">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100 font-bold">
                     Q{currentQuestionIndex + 1}
@@ -801,7 +831,7 @@ const SecureExamExperience: React.FC = () => {
 
                 <button
                   onClick={() => handleFlagToggle(currentQuestion.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${currentAnswer?.is_flagged ? 'bg-amber-100 text-amber-700 border border-amber-200 shadow-sm' : 'bg-slate-50 text-slate-600 border border-slate-100 hover:bg-slate-100'}`}
+                  className={`min-h-11 px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${currentAnswer?.is_flagged ? 'bg-amber-100 text-amber-700 border border-amber-200 shadow-sm' : 'bg-slate-50 text-slate-600 border border-slate-100 hover:bg-slate-100'}`}
                 >
                   <Flag className={`w-3.5 h-3.5 ${currentAnswer?.is_flagged ? 'fill-current' : ''}`} />
                   {currentAnswer?.is_flagged ? 'Flagged for Review' : 'Mark for Review'}
@@ -809,8 +839,8 @@ const SecureExamExperience: React.FC = () => {
               </div>
 
               {/* Question Content */}
-              <div className="flex-1 overflow-y-auto px-10 py-8 space-y-8 question-scroll">
-                <div className="text-lg md:text-xl font-medium text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-50/50 dark:bg-slate-800/30 p-8 rounded-[24px] border border-slate-100 dark:border-slate-800">
+              <div className="flex-1 min-w-0 break-words px-3 py-4 space-y-4 md:overflow-y-auto md:px-10 md:py-8 md:space-y-8 question-scroll">
+                <div className="text-lg md:text-xl font-medium text-slate-800 dark:text-slate-100 leading-relaxed bg-slate-50/50 dark:bg-slate-800/30 p-3 sm:p-5 md:p-8 rounded-[24px] border border-slate-100 dark:border-slate-800">
                   <LaTeXRenderer content={currentQuestion?.question_text || ''} />
 
                   {/* Structured Question Content */}
@@ -1052,7 +1082,7 @@ const SecureExamExperience: React.FC = () => {
               </div>
 
               {/* Navigation Bar */}
-              <div className="px-8 py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
+              <div className="px-3 py-3 sm:px-5 md:px-8 md:py-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
                 <div className="hidden sm:flex items-center gap-2 px-4 py-2 border border-blue-100 dark:border-blue-900/30 bg-blue-50/30 dark:bg-blue-900/10 rounded-xl">
                   <div className={`w-2 h-2 rounded-full ${autoSaveStatus === 'saving' ? 'bg-amber-400 animate-pulse' : 'bg-emerald-500'}`} />
                   <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
@@ -1060,7 +1090,7 @@ const SecureExamExperience: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <button
                     onClick={() => handleQuestionNavigation(Math.max(0, currentQuestionIndex - 1))}
                     disabled={currentQuestionIndex === 0}
@@ -1072,7 +1102,7 @@ const SecureExamExperience: React.FC = () => {
 
                   <button
                     onClick={() => handleQuestionNavigation(Math.min(questions.length - 1, currentQuestionIndex + 1))}
-                    className={`flex items-center gap-2 px-8 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 shadow-lg shadow-blue-500/20 active:scale-95 transition-all ${currentQuestionIndex === questions.length - 1 ? 'hidden' : ''}`}
+                    className={`flex items-center gap-2 min-h-11 px-3 py-2.5 sm:px-5 md:px-8 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 shadow-lg shadow-blue-500/20 active:scale-95 transition-all ${currentQuestionIndex === questions.length - 1 ? 'hidden' : ''}`}
                   >
                     Save & Next
                     <ChevronRight className="w-4 h-4" />
@@ -1083,7 +1113,7 @@ const SecureExamExperience: React.FC = () => {
                     <button
                       onClick={handleSubmitRequest}
                       disabled={isSubmitting}
-                      className="flex items-center gap-2 px-8 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all disabled:opacity-50"
+                      className="flex items-center gap-2 min-h-11 px-3 py-2.5 sm:px-5 md:px-8 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all disabled:opacity-50"
                     >
                       Finish Assessment
                     </button>
@@ -1095,10 +1125,13 @@ const SecureExamExperience: React.FC = () => {
         </section>
 
         {/* Right: Progress & Subject Navigation */}
-        <aside className="w-16 md:w-80 flex flex-col gap-6 overflow-hidden">
+        <aside id="exam-question-navigator" className={`${showQuestionNavigator ? 'flex' : 'hidden'} fixed inset-x-3 top-[10dvh] z-40 h-[80dvh] flex-col overflow-hidden shadow-2xl md:static md:flex md:h-auto md:w-80 md:shrink-0 md:shadow-none`}>
           <div className="flex-1 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800">
-              <p className="text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-3">Sections</p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Sections</p>
+                <button type="button" onClick={() => setShowQuestionNavigator(false)} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-blue-700 md:hidden">Close</button>
+              </div>
               <div className="flex flex-col gap-2">
                 <button
                   onClick={() => setActiveSubject('All')}
@@ -1132,7 +1165,7 @@ const SecureExamExperience: React.FC = () => {
                   return (
                     <button
                       key={q.id}
-                      onClick={() => handleQuestionNavigation(idx)}
+                      onClick={() => { handleQuestionNavigation(idx); setShowQuestionNavigator(false); }}
                       className={`h-11 rounded-xl text-xs font-bold transition-all border-2 flex items-center justify-center relative ${isCurrent
                         ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-inner'
                         : isFlagged
@@ -1183,8 +1216,8 @@ const SecureExamExperience: React.FC = () => {
         Webcam proctoring — ProctoringOverlay is ALWAYS mounted (when webcam enabled) to keep 
         the capture engine alive. When minimized, it's hidden via CSS but screenshots keep running.
       */}
-      {examAttempt?.exam.enable_webcam_proctoring && (
-        <div className={`fixed z-50 transition-all duration-300 ${isWebcamMinimized ? 'bottom-4 left-1/2 -translate-x-1/2' : 'bottom-6 left-6'}`}>
+      {examAttempt?.exam.enable_webcam_proctoring && !expiryStatus && !serverDisqualified && (
+        <div className={`relative self-center px-2 pb-3 md:fixed md:z-50 md:p-0 ${isWebcamMinimized ? 'md:bottom-4 md:left-1/2 md:-translate-x-1/2' : 'md:bottom-6 md:left-6'}`}>
           {/* Minimized pill shown on top of the hidden overlay */}
           {isWebcamMinimized && (
             <motion.div
@@ -1217,7 +1250,7 @@ const SecureExamExperience: React.FC = () => {
             <ProctoringOverlay
               attemptId={parseInt(attemptId!)}
               screenshotIntervalSec={examAttempt?.exam.proctoring_snapshot_interval || 15}
-              enableAudio={true}
+              enableAudio={false}
               enableVideoRecording={true}
               onViolation={handleViolationDetected}
               externalViolations={violations}

@@ -36,6 +36,10 @@ interface ObjectDetectionResult {
 class FaceDetectionService {
   private modelsLoaded = false;
   private isInitialized = false;
+  private consecutiveMultiFaceFrames = 0;
+  private static readonly MIN_FACE_CONFIDENCE = 0.75;
+  private static readonly MIN_FACE_AREA_RATIO = 0.02;
+  private static readonly MULTI_FACE_CONFIRM_FRAMES = 3;
 
   async initialize(): Promise<boolean> {
     if (this.isInitialized) return true;
@@ -78,13 +82,37 @@ class FaceDetectionService {
     }
 
     try {
-      // Detect faces with landmarks
+      // Detect faces with landmarks using higher confidence threshold
       const detections = await faceapi
-        .detectAllFaces(imageElement, new faceapi.TinyFaceDetectorOptions())
+        .detectAllFaces(
+          imageElement,
+          new faceapi.TinyFaceDetectorOptions({
+            scoreThreshold: FaceDetectionService.MIN_FACE_CONFIDENCE,
+          })
+        )
         .withFaceLandmarks()
         .withFaceExpressions();
 
-      if (detections.length === 0) {
+      const frameWidth = imageElement.width || 640;
+      const frameHeight = imageElement.height || 480;
+      const minBoxArea = frameWidth * frameHeight * FaceDetectionService.MIN_FACE_AREA_RATIO;
+
+      const validDetections = detections
+        .filter((d) => {
+          const box = d.detection.box;
+          return (
+            d.detection.score >= FaceDetectionService.MIN_FACE_CONFIDENCE &&
+            box.width * box.height >= minBoxArea
+          );
+        })
+        .sort(
+          (a, b) =>
+            b.detection.box.width * b.detection.box.height -
+            a.detection.box.width * a.detection.box.height
+        );
+
+      if (validDetections.length === 0) {
+        this.consecutiveMultiFaceFrames = 0;
         return {
           faceCount: 0,
           faceDetected: false,
@@ -94,7 +122,19 @@ class FaceDetectionService {
         };
       }
 
-      const face = detections[0]; // Use the first (largest) face
+      if (validDetections.length > 1) {
+        this.consecutiveMultiFaceFrames += 1;
+      } else {
+        this.consecutiveMultiFaceFrames = 0;
+      }
+
+      const confirmedFaceCount =
+        validDetections.length > 1 &&
+        this.consecutiveMultiFaceFrames < FaceDetectionService.MULTI_FACE_CONFIRM_FRAMES
+          ? 1
+          : validDetections.length;
+
+      const face = validDetections[0]; // Use the first (largest) face
       const landmarks = face.landmarks;
       
       // Get face bounding box
@@ -114,7 +154,7 @@ class FaceDetectionService {
       const eyesDetected = this.areEyesVisible(leftEye, rightEye);
 
       return {
-        faceCount: detections.length,
+        faceCount: confirmedFaceCount,
         faceDetected: true,
         eyesDetected,
         lookingAway,
@@ -156,8 +196,13 @@ class FaceDetectionService {
     }
 
     try {
-      // Use SSD MobileNet for object detection
-      const detections = await faceapi.detectAllFaces(imageElement, new faceapi.SsdMobilenetv1Options());
+      // Use SSD MobileNet for object detection with raised confidence threshold
+      const detections = await faceapi.detectAllFaces(
+        imageElement,
+        new faceapi.SsdMobilenetv1Options({
+          minConfidence: FaceDetectionService.MIN_FACE_CONFIDENCE,
+        })
+      );
       
       // For now, we'll use a simplified approach
       // In a real implementation, you'd use a proper object detection model
@@ -243,8 +288,8 @@ class FaceDetectionService {
       throw new Error('Could not get canvas context');
     }
     
-    canvas.width = 'videoWidth' in source ? (source.videoWidth || 640) : (source.width || 640);
-    canvas.height = 'videoHeight' in source ? (source.videoHeight || 480) : (source.height || 480);
+    canvas.width = source.width || ('videoWidth' in source ? source.videoWidth : 0) || 640;
+    canvas.height = source.height || ('videoHeight' in source ? source.videoHeight : 0) || 480;
     
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     

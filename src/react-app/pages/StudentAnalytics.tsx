@@ -405,7 +405,7 @@ function OverviewTab({ data }: { data: AnalyticsOverview }) {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-purple-100 text-xs font-medium">Pass Rate</p>
-              <p className="text-2xl font-bold">{overview.pass_percentage.toFixed(1)}%</p>
+              <p className="text-2xl font-bold">{overview.pass_percentage !== null && overview.pass_percentage !== undefined ? `${Number(overview.pass_percentage).toFixed(1)}%` : '--'}</p>
             </div>
             <CheckCircle className="w-6 h-6 text-purple-200" />
           </div>
@@ -415,7 +415,7 @@ function OverviewTab({ data }: { data: AnalyticsOverview }) {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-orange-100 text-xs font-medium">Best Score</p>
-              <p className="text-2xl font-bold">{overview.highest_score}%</p>
+              <p className="text-2xl font-bold">{overview.highest_score !== null && overview.highest_score !== undefined ? `${overview.highest_score}%` : '--'}</p>
             </div>
             <Trophy className="w-6 h-6 text-orange-200" />
           </div>
@@ -477,17 +477,17 @@ function OverviewTab({ data }: { data: AnalyticsOverview }) {
               <div key={subject} className="p-3 bg-slate-50 rounded-lg">
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="font-medium text-slate-900 text-sm">{subject}</h4>
-                  <span className="text-lg font-semibold text-slate-900">{data.average_score.toFixed(1)}%</span>
+                  <span className="text-lg font-semibold text-slate-900">{data.average_score !== null && data.average_score !== undefined ? `${Number(data.average_score).toFixed(1)}%` : '--'}</span>
                 </div>
                 <div className="flex items-center gap-4 text-sm text-slate-600">
                   <span>{data.total_exams} exams</span>
-                  <span>Best: {data.highest_score.toFixed(1)}%</span>
-                  <span>Lowest: {data.lowest_score.toFixed(1)}%</span>
+                  <span>Best: {data.highest_score !== null && data.highest_score !== undefined ? `${Number(data.highest_score).toFixed(1)}%` : '--'}</span>
+                  <span>Lowest: {data.lowest_score !== null && data.lowest_score !== undefined ? `${Number(data.lowest_score).toFixed(1)}%` : '--'}</span>
                 </div>
                 <div className="mt-2 w-full bg-slate-200 rounded-full h-2">
                   <div
                     className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${data.average_score}%` }}
+                    style={{ width: `${data.average_score ?? 0}%` }}
                   ></div>
                 </div>
               </div>
@@ -536,7 +536,7 @@ function OverviewTab({ data }: { data: AnalyticsOverview }) {
           </div>
           <div className="text-center">
             <Activity className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-            <p className="text-2xl font-bold text-slate-900">{violation_stats.average_violations_per_exam.toFixed(1)}</p>
+            <p className="text-2xl font-bold text-slate-900">{violation_stats.average_violations_per_exam !== null && violation_stats.average_violations_per_exam !== undefined ? Number(violation_stats.average_violations_per_exam).toFixed(1) : '--'}</p>
             <p className="text-sm text-slate-600">Avg per Exam</p>
           </div>
         </div>
@@ -594,7 +594,7 @@ function WeakAreasTab({ data }: { data: WeakArea[] }) {
                 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                   <div className="text-center">
-                    <p className="text-2xl font-bold text-slate-900">{area.accuracy.toFixed(1)}%</p>
+                    <p className="text-2xl font-bold text-slate-900">{area.accuracy !== null && area.accuracy !== undefined ? `${Number(area.accuracy).toFixed(1)}%` : '--'}</p>
                     <p className="text-sm text-slate-600">Accuracy</p>
                   </div>
                   <div className="text-center">

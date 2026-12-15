@@ -11,6 +11,7 @@
   0% {
     background-position: -200% 0;
   }
+
   100% {
     background-position: 200% 0;
   }
@@ -18,7 +19,7 @@
 
 .animate-shimmer {
   animation: shimmer 1.5s ease-in-out infinite;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
   background-size: 200% 100%;
 }
 
@@ -27,7 +28,7 @@
   .glass {
     @apply bg-white/80 backdrop-blur-xl border border-white/20 shadow-xl;
   }
-  
+
   .glass-dark {
     @apply bg-slate-900/80 backdrop-blur-xl border border-slate-700/50 shadow-xl;
   }
@@ -35,11 +36,11 @@
 
 /* Modern Sidebar & Navigation Styles */
 .sidebar-gradient {
-  background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(248,250,252,0.95) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 250, 252, 0.95) 100%);
 }
 
 .dark .sidebar-gradient {
-  background: linear-gradient(180deg, rgba(17,24,39,0.95) 0%, rgba(15,23,42,0.95) 100%);
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%);
 }
 
 /* Navigation item hover effect */
@@ -82,8 +83,15 @@
 
 /* Animated gradient border */
 @keyframes gradient-border {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+
+  50% {
+    background-position: 100% 50%;
+  }
 }
 
 .gradient-border {
@@ -171,6 +179,7 @@
     transform: scale(0.8);
     opacity: 1;
   }
+
   100% {
     transform: scale(1.5);
     opacity: 0;
@@ -210,4 +219,71 @@ html.dark body {
 .print-block-avoid {
   page-break-inside: avoid;
   break-inside: avoid;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    /* Auto-adjusts every rem unit smoothly from 12.5px (360px phones) up to 16px (450px+ & Desktop) */
+    font-size: clamp(12.5px, 3.55vw, 16px);
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    width: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Auto-fit images, videos, and canvases (do not override SVG icon dimensions) */
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+@layer components {
+
+  /* Auto-fit Recharts & KaTeX math blocks so they never push mobile width */
+  .recharts-responsive-container,
+  .katex-display {
+    max-width: 100% !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* Auto-scroll wide data tables on mobile (unless already wrapped in .overflow-x-auto) */
+  table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .overflow-x-auto > table {
+    display: table;
+  }
+
+  @media (min-width: 768px) {
+    table {
+      display: table;
+    }
+  }
+}
+
+@layer components {
+
+  header h1,
+  nav h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

@@ -22,6 +22,7 @@ import {
     User as UserIcon,
 } from "lucide-react";
 import { useAuthContext } from "../../contexts/AuthContext";
+import { useOnboardingTour } from "../../contexts/OnboardingTourContext";
 import { useBranding } from "../../hooks/useBranding";
 import BrandLogo from "../common/BrandLogo";
 import { api } from "../../hooks/useApi";
@@ -46,6 +47,7 @@ const operationsNavItems = [
 
 export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     const { user, isAuthenticated, loading: authLoading, logout } = useAuthContext();
+    const { startTour } = useOnboardingTour();
     const navigate = useNavigate();
     const location = useLocation();
     const [searchQuery, setSearchQuery] = useState("");
@@ -438,8 +440,13 @@ export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
                                 <Bell className="w-5 h-5" />
                                 <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
                             </button>
-                            <button className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
-                                <HelpCircle className="w-5 h-5" />
+                            <button
+                                onClick={startTour}
+                                aria-label="Start Tour"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-violet-700 bg-violet-50 hover:bg-violet-100 rounded-lg transition-colors"
+                            >
+                                <HelpCircle className="w-4 h-4" />
+                                <span className="hidden sm:inline">Tour</span>
                             </button>
 
                         </div>

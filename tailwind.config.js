@@ -7,8 +7,11 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // 1. Add 'xs' breakpoint for narrow phones (360px - 475px)
+      screens: {
+        'xs': '375px',
+      },
       colors: {
-        // Custom dark mode colors
         dark: {
           50: '#f8fafc',
           100: '#f1f5f9',
@@ -22,6 +25,13 @@ export default {
           900: '#0f172a',
         }
       },
+      // 2. Safe-area spacing for iOS/Android notches & home indicators
+      spacing: {
+        'safe-top': 'env(safe-area-inset-top)',
+        'safe-bottom': 'env(safe-area-inset-bottom)',
+        'safe-left': 'env(safe-area-inset-left)',
+        'safe-right': 'env(safe-area-inset-right)',
+      },
       animation: {
         'shimmer': 'shimmer 1.5s ease-in-out infinite',
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
@@ -29,6 +39,7 @@ export default {
         'glow': 'glow 2s ease-in-out infinite alternate',
         'slide-in': 'slideIn 0.3s ease-out',
         'fade-in': 'fadeIn 0.2s ease-out',
+        'drawer-in': 'drawerIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
       },
       keyframes: {
         shimmer: {
@@ -50,6 +61,10 @@ export default {
         fadeIn: {
           '0%': { opacity: '0' },
           '100%': { opacity: '1' },
+        },
+        drawerIn: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(0)' },
         },
       },
       backdropBlur: {

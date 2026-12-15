@@ -549,11 +549,11 @@ const ExamResults: React.FC = () => {
   if ((result as any).status === 'hidden') {
     const hiddenData = result as any;
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xl p-8 max-w-lg w-full text-center">
+      <div className="flex min-w-0 justify-center bg-slate-50 py-2 sm:min-h-screen sm:items-center sm:p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xl p-4 sm:p-8 max-w-lg w-full min-w-0 text-center">
           {resultsNowAvailable ? (
             <>
-              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <div className="w-14 h-14 sm:w-20 sm:h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6">
                 <CheckCircle className="w-10 h-10 text-green-600" />
               </div>
               <h2 className="text-2xl font-bold text-slate-900 mb-3">Results Are Now Available!</h2>
@@ -568,7 +568,7 @@ const ExamResults: React.FC = () => {
                   setLoading(true);
                   loadExamResult();
                 }}
-                className="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-xl hover:bg-green-700 transition-colors shadow-lg shadow-green-200"
+                className="w-full min-h-12 px-4 py-3 sm:px-6 bg-green-600 text-white font-semibold rounded-xl hover:bg-green-700 transition-colors shadow-lg shadow-green-200"
               >
                 <Eye className="w-4 h-4 inline mr-2" />
                 View Results
@@ -576,7 +576,7 @@ const ExamResults: React.FC = () => {
             </>
           ) : (
             <>
-              <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <div className="w-14 h-14 sm:w-20 sm:h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6">
                 <Clock className="w-10 h-10 text-blue-600" />
               </div>
               <h2 className="text-2xl font-bold text-slate-900 mb-3">Results Pending</h2>
@@ -590,19 +590,19 @@ const ExamResults: React.FC = () => {
                   <div className="mt-1 p-1 bg-green-100 rounded-full">
                     <CheckCircle2 className="w-3 h-3 text-green-600" />
                   </div>
-                  <p className="text-sm text-slate-600">Your exam has been successfully submitted and stored.</p>
+                  <p className="min-w-0 text-base text-slate-600 sm:text-sm">Your exam has been successfully submitted and stored.</p>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="mt-1 p-1 bg-green-100 rounded-full">
                     <CheckCircle2 className="w-3 h-3 text-green-600" />
                   </div>
-                  <p className="text-sm text-slate-600">Answers are being evaluated and rank will be calculated once all students finish.</p>
+                  <p className="min-w-0 text-base text-slate-600 sm:text-sm">Answers are being evaluated and rank will be calculated once all students finish.</p>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="mt-1 p-1 bg-blue-100 rounded-full">
                     <Calendar className="w-3 h-3 text-blue-600" />
                   </div>
-                  <p className="text-sm text-slate-600">
+                  <p className="min-w-0 text-base text-slate-600 sm:text-sm">
                     Scheduled Release: <span className="font-semibold text-slate-900">{new Date(hiddenData.available_at).toLocaleString()}</span>
                   </p>
                 </div>
@@ -610,7 +610,7 @@ const ExamResults: React.FC = () => {
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   onClick={() => navigate(`${basePath}/student-dashboard`)}
-                  className="flex-1 px-6 py-3 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200"
+                  className="flex-1 min-h-12 px-4 py-3 sm:px-6 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200"
                 >
                   Go to Dashboard
                 </button>
@@ -619,7 +619,7 @@ const ExamResults: React.FC = () => {
                     setLoading(true);
                     loadExamResult();
                   }}
-                  className="px-6 py-3 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200 transition-colors"
+                  className="min-h-12 px-4 py-3 sm:px-6 bg-slate-100 text-slate-700 font-semibold rounded-xl hover:bg-slate-200 transition-colors"
                 >
                   <RefreshCw className="w-4 h-4 inline mr-2" />
                   Refresh

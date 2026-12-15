@@ -14,7 +14,7 @@ import { api } from '../hooks/useApi';
 interface Message {
   role: 'user' | 'assistant';
   content: string;
-  sources?: Array<{ title?: string; content?: string; url?: string }>;
+  sources?: Array<{ id?: string | number; title?: string; content?: string; url?: string }>;
   timestamp: Date;
 }
 

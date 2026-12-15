@@ -278,35 +278,6 @@ export const useProctoringCamera = ({
     ensurePermissionState();
   }, [ensurePermissionState]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        reportIncident({
-          event_type: 'tab_hidden',
-          severity: 'medium',
-          details: { reason: 'document hidden' }
-        });
-      }
-    };
-
-    const handleBlur = () => {
-      reportIncident({
-        event_type: 'window_blur',
-        severity: 'medium',
-        details: { reason: 'window lost focus' }
-      });
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleBlur);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleBlur);
-    };
-  }, [reportIncident]);
 
   return {
     isActive,

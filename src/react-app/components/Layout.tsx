@@ -610,7 +610,7 @@ export default function Layout({ children }: LayoutProps) {
                 whileTap={{ scale: 0.98 }}
                 onClick={handleOnboardingClick}
                 disabled={tourActive}
-                className={`hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${ctaTone === 'success'
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${ctaTone === 'success'
                   ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg shadow-emerald-500/25'
                   : ctaTone === 'outline'
                     ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:border-blue-300 dark:hover:border-blue-700'

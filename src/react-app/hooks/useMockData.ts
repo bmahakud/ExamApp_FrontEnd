@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Exam, ExamSubject, ExamSection, Question } from '@/shared/types';
+import { Exam, ExamSubject } from '@/shared/types';
 
 // Mock data
 const mockExams: Exam[] = [
@@ -107,7 +107,7 @@ const mockSubjects: Record<number, ExamSubject[]> = {
   ],
 };
 
-const mockSections: Record<number, ExamSection[]> = {
+const mockSections = {
   1: [
     {
       id: 1,
@@ -118,7 +118,10 @@ const mockSections: Record<number, ExamSection[]> = {
       question_end: 15,
       min_questions_to_attempt: 10,
       question_type: "Single Correct MCQ",
-      marking_scheme: { max_marks: 4, negative_marks: 1 },
+      marking_if_attempted: 0,
+      marking_if_correct: 4,
+      marking_if_incorrect: -1,
+      marking_in_any_other_case: -1,
       created_at: "2024-10-01T10:30:00Z",
       updated_at: "2024-10-01T10:30:00Z",
     },
@@ -131,7 +134,10 @@ const mockSections: Record<number, ExamSection[]> = {
       question_end: 30,
       min_questions_to_attempt: 5,
       question_type: "Numerical",
-      marking_scheme: { max_marks: 4, negative_marks: 0 },
+      marking_if_attempted: 0,
+      marking_if_correct: 4,
+      marking_if_incorrect: 0,
+      marking_in_any_other_case: 0,
       created_at: "2024-10-01T10:30:00Z",
       updated_at: "2024-10-01T10:30:00Z",
     },
@@ -146,7 +152,10 @@ const mockSections: Record<number, ExamSection[]> = {
       question_end: 45,
       min_questions_to_attempt: 12,
       question_type: "Single Correct MCQ",
-      marking_scheme: { max_marks: 4, negative_marks: 1 },
+      marking_if_attempted: 0,
+      marking_if_correct: 4,
+      marking_if_incorrect: -1,
+      marking_in_any_other_case: -1,
       created_at: "2024-10-01T10:30:00Z",
       updated_at: "2024-10-01T10:30:00Z",
     },
@@ -161,14 +170,17 @@ const mockSections: Record<number, ExamSection[]> = {
       question_end: 75,
       min_questions_to_attempt: 10,
       question_type: "Single Correct MCQ",
-      marking_scheme: { max_marks: 4, negative_marks: 1 },
+      marking_if_attempted: 0,
+      marking_if_correct: 4,
+      marking_if_incorrect: -1,
+      marking_in_any_other_case: -1,
       created_at: "2024-10-01T10:30:00Z",
       updated_at: "2024-10-01T10:30:00Z",
     },
   ],
 };
 
-const mockQuestions: Record<string, Question> = {
+const mockQuestions = {
   "1-1": {
     id: 1,
     exam_id: 1,
@@ -177,11 +189,8 @@ const mockQuestions: Record<string, Question> = {
     section_name: "Part A - MCQ",
     question_type: "Single Correct MCQ",
     text: "A particle moves in a circle of radius 5 m with constant speed 10 m/s. What is the magnitude of its centripetal acceleration?",
-    options: ["10 m/s²", "20 m/s²", "25 m/s²", "50 m/s²"],
-    correct_options: null,
-    correct_answer: "B",
-    numerical_answer: null,
-    tolerance_range: null,
+    options: JSON.stringify(["10 m/s²", "20 m/s²", "25 m/s²", "50 m/s²"]),
+    correct_option: "B",
     solution: "Centripetal acceleration = v²/r = (10)²/5 = 100/5 = 20 m/s²",
     created_at: "2024-10-01T10:30:00Z",
     updated_at: "2024-10-01T10:30:00Z",
@@ -194,11 +203,8 @@ const mockQuestions: Record<string, Question> = {
     section_name: "Part A - MCQ",
     question_type: "Single Correct MCQ",
     text: "The SI unit of electric potential is:",
-    options: ["Ampere", "Volt", "Coulomb", "Ohm"],
-    correct_options: null,
-    correct_answer: "B",
-    numerical_answer: null,
-    tolerance_range: null,
+    options: JSON.stringify(["Ampere", "Volt", "Coulomb", "Ohm"]),
+    correct_option: "B",
     solution: "The SI unit of electric potential is Volt (V), named after Alessandro Volta.",
     created_at: "2024-10-01T10:30:00Z",
     updated_at: "2024-10-01T10:30:00Z",
@@ -212,10 +218,7 @@ const mockQuestions: Record<string, Question> = {
     question_type: "Numerical",
     text: "A block of mass 2 kg is placed on a rough horizontal surface with coefficient of friction 0.3. If a horizontal force of 10 N is applied, find the acceleration of the block. (g = 10 m/s²)",
     options: null,
-    correct_options: null,
-    correct_answer: "2",
-    numerical_answer: 2,
-    tolerance_range: 0,
+    correct_option: "2",
     solution: "Maximum friction = μmg = 0.3 × 2 × 10 = 6 N. Net force = 10 - 6 = 4 N. Acceleration = F/m = 4/2 = 2 m/s²",
     created_at: "2024-10-01T10:30:00Z",
     updated_at: "2024-10-01T10:30:00Z",
@@ -223,8 +226,13 @@ const mockQuestions: Record<string, Question> = {
 };
 
 // Generic mock API hook
-export function useMockApi<T>(url: string) {
-  const [data, setData] = useState<T | null>(null);
+type MockQuestion = Omit<(typeof mockQuestions)[keyof typeof mockQuestions], 'options'> & {
+  options: string[] | null;
+};
+type MockResponse = Exam | Exam[] | ExamSubject[] | (typeof mockSections)[keyof typeof mockSections] | MockQuestion;
+
+export function useMockApi(url: string) {
+  const [data, setData] = useState<MockResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -237,14 +245,14 @@ export function useMockApi<T>(url: string) {
     // Simulate API delay
     setTimeout(() => {
       try {
-        let result: unknown = null;
+        let result: MockResponse | null = null;
         
-        if (url.includes('/api/exams') && !url.includes('/subjects') && !url.includes('/questions')) {
+        if (/^\/api\/exams(?:\?|$)/.test(url)) {
           const status = url.includes('status=prepared') ? 'prepared' : 'preparing';
           result = mockExams.filter(exam => exam.status === status);
         } else if (url.match(/\/api\/exams\/(\d+)$/)) {
           const examId = parseInt(url.match(/\/api\/exams\/(\d+)$/)![1]);
-          result = mockExams.find(exam => exam.id === examId) ?? null;
+          result = mockExams.find(exam => exam.id === examId);
         } else if (url.match(/\/api\/exams\/(\d+)\/subjects/)) {
           const examId = parseInt(url.match(/\/api\/exams\/(\d+)\/subjects/)![1]);
           result = mockSubjects[examId] || [];
@@ -256,10 +264,13 @@ export function useMockApi<T>(url: string) {
           const questionNumber = match[1];
           const examId = match[2];
           const key = `${examId}-${questionNumber}`;
-          result = mockQuestions[key] || null;
+          const question = mockQuestions[key as keyof typeof mockQuestions];
+          result = question
+            ? { ...question, options: question.options ? JSON.parse(question.options) : null }
+            : null;
         }
         
-        setData(result as T | null);
+        setData(result);
       } catch {
         setError('Failed to load data');
       } finally {
