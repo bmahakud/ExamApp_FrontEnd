@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Shield, AlertTriangle, Eye, EyeOff, BarChart3, 
   Users, Clock, CheckCircle, XCircle, Loader2, 
-  RefreshCw, Settings,
+  RefreshCw, Settings, TrendingUp,
   MousePointer, Keyboard, Monitor, Wifi
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/react-app/hooks/useApi';
@@ -57,9 +57,9 @@ const AIProctoringDashboard: React.FC<AIProctoringDashboardProps> = ({ examId, e
 
   useEffect(() => {
     loadProctoringData();
-  }, [examId, loadProctoringData]);
+  }, [examId]);
 
-  const loadProctoringData = async () => {
+  async function loadProctoringData() {
     try {
       setLoading(true);
       setError(null);
@@ -81,7 +81,7 @@ const AIProctoringDashboard: React.FC<AIProctoringDashboardProps> = ({ examId, e
     } finally {
       setLoading(false);
     }
-  }, [examId]);
+  };
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {

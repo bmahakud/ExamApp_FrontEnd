@@ -32,25 +32,25 @@ interface AnalyticsData {
   overview: {
     total_exams_attempted: number;
     total_exams_passed: number;
-    pass_percentage: number;
-    average_score: number;
-    highest_score: number;
-    lowest_score: number;
-    current_rank: number;
+    pass_percentage: number | null;
+    average_score: number | null;
+    highest_score: number | null;
+    lowest_score: number | null;
+    current_rank: number | null;
     total_violations: number;
   };
   performance_trend: Array<{
     exam_title: string;
-    score: number;
+    score: number | null;
     date: string;
     exam_id: number;
     attempt_id?: number;
   }>;
   subject_performance: Record<string, {
     total_exams: number;
-    average_score: number;
-    highest_score: number;
-    lowest_score: number;
+    average_score: number | null;
+    highest_score: number | null;
+    lowest_score: number | null;
   }>;
   time_analysis: {
     average_time_spent: number;
@@ -108,21 +108,31 @@ export default function StudentAnalyticsOverview() {
     return `${minutes}m`;
   };
 
-  const getPerformanceColor = (score: number) => {
+  const formatPct = (val: number | null | undefined, digits = 1) =>
+    val !== null && val !== undefined && Number.isFinite(Number(val))
+      ? `${Number(val).toFixed(digits)}%`
+      : '--';
+
+  const getPerformanceColor = (score: number | null | undefined) => {
+    if (score === null || score === undefined) return 'text-slate-500';
     if (score >= 80) return 'text-green-600';
     if (score >= 60) return 'text-blue-600';
     if (score >= 40) return 'text-orange-600';
     return 'text-red-600';
   };
 
-  const getPerformanceBg = (score: number) => {
+  const getPerformanceBg = (score: number | null | undefined) => {
+    if (score === null || score === undefined) return 'bg-slate-50 border-slate-200';
     if (score >= 80) return 'bg-green-50 border-green-200';
     if (score >= 60) return 'bg-blue-50 border-blue-200';
     if (score >= 40) return 'bg-orange-50 border-orange-200';
     return 'bg-red-50 border-red-200';
   };
 
-  const getTrendIcon = (current: number, previous: number) => {
+  const getTrendIcon = (current: number | null | undefined, previous: number | null | undefined) => {
+    if (current === null || current === undefined || previous === null || previous === undefined) {
+      return <Minus className="w-4 h-4 text-gray-400" />;
+    }
     if (current > previous) return <ArrowUp className="w-4 h-4 text-green-600" />;
     if (current < previous) return <ArrowDown className="w-4 h-4 text-red-600" />;
     return <Minus className="w-4 h-4 text-gray-600" />;
@@ -184,7 +194,7 @@ export default function StudentAnalyticsOverview() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-slate-500 text-sm">Average Score</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{overview.average_score.toFixed(1)}%</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{formatPct(overview.average_score, 1)}</p>
               </div>
               <div className="p-3 bg-indigo-50 rounded-lg">
                 <TrendingUp className="w-6 h-6 text-indigo-600" />
@@ -196,7 +206,7 @@ export default function StudentAnalyticsOverview() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-slate-500 text-sm">Pass Rate</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">{overview.pass_percentage.toFixed(0)}%</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{formatPct(overview.pass_percentage, 0)}</p>
               </div>
               <div className="p-3 bg-green-50 rounded-lg">
                 <Trophy className="w-6 h-6 text-green-600" />
@@ -208,7 +218,7 @@ export default function StudentAnalyticsOverview() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-slate-500 text-sm">Current Rank</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">#{overview.current_rank}</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{overview.current_rank !== null && overview.current_rank !== undefined ? `#${overview.current_rank}` : '--'}</p>
               </div>
               <div className="p-3 bg-amber-50 rounded-lg">
                 <Star className="w-6 h-6 text-amber-600" />
@@ -279,11 +289,11 @@ export default function StudentAnalyticsOverview() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="text-center">
                   <p className="text-xs text-slate-600 mb-1">Highest Score</p>
-                  <p className="text-2xl font-bold text-green-600">{overview.highest_score.toFixed(0)}%</p>
+                  <p className="text-2xl font-bold text-green-600">{formatPct(overview.highest_score, 0)}</p>
                 </div>
                 <div className="text-center">
                   <p className="text-xs text-slate-600 mb-1">Lowest Score</p>
-                  <p className="text-2xl font-bold text-red-600">{overview.lowest_score.toFixed(0)}%</p>
+                  <p className="text-2xl font-bold text-red-600">{formatPct(overview.lowest_score, 0)}</p>
                 </div>
               </div>
             </div>
@@ -321,7 +331,7 @@ export default function StudentAnalyticsOverview() {
                         </div>
                         <div className="text-right">
                           <p className={`text-2xl font-bold ${getPerformanceColor(item.score)}`}>
-                            {item.score.toFixed(0)}%
+                            {formatPct(item.score, 0)}
                           </p>
                           <div className="flex items-center gap-1 text-xs text-slate-600 mt-1">
                             <Eye className="w-3 h-3" />
@@ -361,26 +371,26 @@ export default function StudentAnalyticsOverview() {
                       <div>
                         <p className="text-xs text-slate-600 mb-1">Average</p>
                         <p className={`text-lg font-bold ${getPerformanceColor(stats.average_score)}`}>
-                          {stats.average_score.toFixed(0)}%
+                          {formatPct(stats.average_score, 0)}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-slate-600 mb-1">Highest</p>
-                        <p className="text-lg font-bold text-green-600">{stats.highest_score.toFixed(0)}%</p>
+                        <p className="text-lg font-bold text-green-600">{formatPct(stats.highest_score, 0)}</p>
                       </div>
                       <div>
                         <p className="text-xs text-slate-600 mb-1">Lowest</p>
-                        <p className="text-lg font-bold text-red-600">{stats.lowest_score.toFixed(0)}%</p>
+                        <p className="text-lg font-bold text-red-600">{formatPct(stats.lowest_score, 0)}</p>
                       </div>
                     </div>
                     <div className="mt-3">
                       <div className="w-full bg-slate-100 rounded-full h-2">
                         <div
-                          className={`h-2 rounded-full transition-all ${stats.average_score >= 80 ? 'bg-green-600' :
-                              stats.average_score >= 60 ? 'bg-blue-600' :
-                                stats.average_score >= 40 ? 'bg-orange-600' : 'bg-red-600'
+                          className={`h-2 rounded-full transition-all ${(stats.average_score ?? 0) >= 80 ? 'bg-green-600' :
+                              (stats.average_score ?? 0) >= 60 ? 'bg-blue-600' :
+                                (stats.average_score ?? 0) >= 40 ? 'bg-orange-600' : 'bg-red-600'
                             }`}
-                          style={{ width: `${stats.average_score}%` }}
+                          style={{ width: `${stats.average_score ?? 0}%` }}
                         ></div>
                       </div>
                     </div>
@@ -504,7 +514,7 @@ export default function StudentAnalyticsOverview() {
                   </div>
                   <div className="text-right">
                     <p className={`text-2xl font-bold ${getPerformanceColor(activity.score)}`}>
-                      {activity.score.toFixed(0)}%
+                      {formatPct(activity.score, 0)}
                     </p>
                     <p className="text-xs text-slate-600 mt-1">View Details →</p>
                   </div>

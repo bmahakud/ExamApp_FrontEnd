@@ -17,7 +17,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthContext } from '../contexts/AuthContext';
 import { api } from '../hooks/useApi';
-import { getPublicExamLink, normalizeShareUrl } from '../utils/urlUtils';
+import { normalizeShareUrl } from '../utils/urlUtils';
+import { fetchExamInstituteSubdomain } from '../utils/publicExamLinks';
 import timezones from '@/shared/timezones';
 import DateTimeInput from '../components/common/DateTimeInput';
 
@@ -260,6 +261,7 @@ export default function ExamCreation() {
   const [, setPatternOption] = useState<'template' | null>('template');
   const [, setPatternQuestions] = useState<any[]>([]);
   const [publicLinkInfo, setPublicLinkInfo] = useState<PublicLinkInfo | null>(null);
+  const [shareInstitute, setShareInstitute] = useState<{ examId: string; subdomain: string | null } | null>(null);
   const [publicLinkLoading, setPublicLinkLoading] = useState(false);
   const [publicLinkError, setPublicLinkError] = useState<string | null>(null);
   const [publicLinkCopyMessage, setPublicLinkCopyMessage] = useState<string | null>(null);
@@ -372,6 +374,8 @@ export default function ExamCreation() {
       setLoading(true);
       const response = await api.get(`/exams/exams/${examId}/`);
       const exam = response.data;
+      const ownerSubdomain = await fetchExamInstituteSubdomain(exam.institute ?? exam.institute_id);
+      setShareInstitute({ examId: String(examId), subdomain: ownerSubdomain });
       let resolvedTimezone = userDefaultTimezone;
       if (exam.timezone && typeof exam.timezone === 'string') {
         if (exam.timezone === 'UTC' && userDefaultTimezone !== 'UTC') {
@@ -693,11 +697,14 @@ export default function ExamCreation() {
     }
   };
 
+  const publicShareUrl = normalizeShareUrl(
+    publicLinkInfo?.share_url ||
+      (publicLinkInfo?.token ? `/public-exam/${publicLinkInfo.token}` : ''),
+    shareInstitute?.examId === String(examId) ? shareInstitute.subdomain : null,
+  );
+
   const handleCopyPublicLink = async () => {
-    const link = normalizeShareUrl(
-      publicLinkInfo?.share_url ||
-      (publicLinkInfo?.token ? getPublicExamLink(publicLinkInfo.token) : '')
-    );
+    const link = publicShareUrl;
     if (!link) return;
 
     try {
@@ -1788,7 +1795,7 @@ export default function ExamCreation() {
                             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                               <div className="flex-1">
                                 <p className="text-xs font-medium text-slate-600">Shareable URL</p>
-                                <p className="text-sm font-semibold text-blue-900 break-all">{normalizeShareUrl(publicLinkInfo.share_url)}</p>
+                                <p className="text-sm font-semibold text-blue-900 break-all">{publicShareUrl}</p>
                               </div>
                               <div className="flex items-center gap-2">
                                 <button

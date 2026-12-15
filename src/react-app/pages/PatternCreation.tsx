@@ -626,12 +626,16 @@ export default function PatternCreation() {
 
         const newStart = currentQ;
         const newEnd = currentQ + length - 1;
+        const sectionCount = Math.max(1, newEnd - newStart + 1);
 
-        // Preserve min_questions if it fits in the new range, otherwise cap it
-        let newMin = s.min_questions_to_attempt;
-        if (typeof newMin !== 'number') newMin = parseInt(String(newMin)) || length;
-        if (newMin > length) newMin = length;
-        if (newMin < 0) newMin = 0;
+        // Sync min_questions_to_attempt directly to sectionCount whenever range changes (clamp 1..sectionCount)
+        let newMin = sectionCount;
+        if (field === 'min_questions_to_attempt' && s.originalIndex === index) {
+          const parsedMin = typeof s.min_questions_to_attempt === 'number'
+            ? s.min_questions_to_attempt
+            : parseInt(String(s.min_questions_to_attempt), 10) || sectionCount;
+          newMin = Math.min(sectionCount, Math.max(1, parsedMin));
+        }
 
         finalSections[s.originalIndex] = {
           ...finalSections[s.originalIndex],

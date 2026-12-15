@@ -18,7 +18,7 @@ export default function FinalizationStep({
   mappings,
   onComplete,
 }: FinalizationStepProps) {
-  const [summary, setSummary] = useState<any>(null);
+  const [summary, setSummary] = useState<{ totalQuestions: number; bySubject: Record<string, number>; byType: Record<string, number>; sectionsAffected: number } | null>(null);
   const [, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);

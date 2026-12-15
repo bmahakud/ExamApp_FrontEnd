@@ -11,7 +11,7 @@ export default function AdminDashboard() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const navigate = useNavigate();
 
-  const { data: exams, loading, error, refetch } = useApi<Exam[]>(`/api/exams?status=${activeTab}`, [activeTab]);
+  const { data: exams, loading, error, refetch } = useApi<Exam[]>(`/api/exams?status=${activeTab}`);
 
   const handleExamClick = (examId: number) => {
     navigate(`/exam/${examId}`);

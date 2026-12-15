@@ -45,7 +45,7 @@ export default function Login() {
   const navigate = useNavigate();
 
   // Institute behind this subdomain (resolved once by PortalProvider)
-  const { institute: subdomainInfo } = usePortal();
+  const { institute: subdomainInfo, subdomain } = usePortal();
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -117,7 +117,11 @@ export default function Login() {
         );
 
         if (result.onboarding_required) {
-          navigate('/onboarding');
+          if (subdomain) {
+            navigate('/register', { replace: true });
+          } else {
+            navigate('/onboarding', { replace: true });
+          }
           return;
         }
 
@@ -134,7 +138,7 @@ export default function Login() {
         setGoogleLoading(false);
       }
     },
-    [navigate, loginWithGoogle, signupRole, instituteName],
+    [navigate, loginWithGoogle, signupRole, instituteName, subdomain],
   );
 
   // Load Google Identity Services script

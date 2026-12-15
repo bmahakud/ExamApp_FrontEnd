@@ -222,9 +222,6 @@ function RoleProtectedRoute({
 
 
 // Helper function to get dashboard route based on role and domain
-// NOTE: This does NOT redirect to /onboarding — onboarding is only triggered
-// explicitly by the Google auth flow (via onboarding_required flag in Login.tsx).
-// Email/password users who have no institute should still reach their dashboard.
 function getDashboardRoute(user: any): string {
   // For timetable domain, always go to timetable page regardless of role
   if (typeof window !== 'undefined' && window.location.hostname === 'timetable.dashoapp.com') {
@@ -234,6 +231,9 @@ function getDashboardRoute(user: any): string {
   // Handle string role for backward compatibility or accidental usage
   const role = typeof user === 'string' ? user : user?.role;
   const normalizedRole = role?.toLowerCase();
+  if (normalizedRole === 'student' && user?.onboarding_required && !user?.institute_id && !user?.institute) {
+    return '/onboarding';
+  }
 
   switch (normalizedRole) {
     case 'platform_owner':
@@ -334,6 +334,11 @@ function RegisterRoute() {
   return <Register />;
 }
 
+function OnboardingRoute() {
+  const { subdomain } = usePortal();
+  return subdomain ? <Navigate to="/register" replace /> : <Onboarding />;
+}
+
 // Landing Route Component (show landing page if not authenticated, dashboard if authenticated)
 // Also handles domain-based landing page selection
 function LandingRoute({ children }: { children: React.ReactNode }) {
@@ -397,7 +402,7 @@ function AppRoutes() {
       <Route path="/reset-password/:uid/:token" element={<PublicRoute><ResetPassword /></PublicRoute>} />
 
       {/* Onboarding Route - Semi-protected (logged in but no institute) */}
-      <Route path="/onboarding" element={<Onboarding />} />
+      <Route path="/onboarding" element={<OnboardingRoute />} />
 
       {/* Public Exam Access Route */}
       <Route path="/public-exam/:token" element={<PublicExamAccess />} />

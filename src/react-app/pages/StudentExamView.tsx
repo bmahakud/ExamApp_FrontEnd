@@ -18,7 +18,7 @@ export default function StudentExamView() {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
 
   const { data: exam } = useApi<Exam>(`/exams/exams/${examId}/`);
-  const { data: question } = useApi<Question>(`/questions/questions/${currentQuestion}?exam_id=${examId}`, [currentQuestion]);
+  const { data: question } = useApi<Question>(`/questions/questions/${currentQuestion}?exam_id=${examId}`);
 
   // Timer effect
   useEffect(() => {

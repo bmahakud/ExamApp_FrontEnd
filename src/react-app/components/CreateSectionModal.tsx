@@ -2,15 +2,22 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { CreateSection } from '@/shared/types';
 
+export type SectionFormData = Omit<CreateSection, 'marking_scheme'> & {
+  marking_if_attempted: number;
+  marking_if_correct: number;
+  marking_if_incorrect: number;
+  marking_in_any_other_case: number;
+};
+
 interface CreateSectionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (section: CreateSection) => void;
+  onSave: (section: SectionFormData) => void;
   loading?: boolean;
 }
 
 export default function CreateSectionModal({ isOpen, onClose, onSave, loading }: CreateSectionModalProps) {
-  const [formData, setFormData] = useState<CreateSection>({
+  const [formData, setFormData] = useState<SectionFormData>({
     name: '',
     question_start: 1,
     question_end: 10,
@@ -24,7 +31,7 @@ export default function CreateSectionModal({ isOpen, onClose, onSave, loading }:
 
   const [error, setError] = useState<string | null>(null);
 
-  const handleInputChange = (field: keyof CreateSection, value: string | number) => {
+  const handleInputChange = (field: keyof SectionFormData, value: string | number) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError(null);
   };

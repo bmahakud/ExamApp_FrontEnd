@@ -59,6 +59,7 @@ interface ExamAccessForm {
 interface AccessGrantedPayload {
   access_token: string;
   refresh_token: string;
+  device_session?: { device_fingerprint?: string };
   exam_id: number;
   exam: {
     id: number;
@@ -157,16 +158,27 @@ export default function PublicExamAccess() {
     setSubmitSuccess(null);
 
     try {
-      const response = await api.post('/exams/public-access/', {
+      const response = await api.post<AccessGrantedPayload>('/exams/public-access/', {
         token: token || '',
         ...formData,
       });
 
       const data: AccessGrantedPayload = response.data;
 
-      // Persist tokens for subsequent API calls and protected routes
+      if (!data.access_token || !data.refresh_token || !data.user?.id) {
+        setSubmitError('Exam verification returned an incomplete session. Please try again.');
+        return;
+      }
+
+      // AuthProvider needs both the access token and cached user after the setup redirect.
       localStorage.setItem('access_token', data.access_token);
       localStorage.setItem('refresh_token', data.refresh_token);
+      localStorage.setItem('user_data', JSON.stringify(data.user));
+      if (data.device_session?.device_fingerprint) {
+        localStorage.setItem('device_fingerprint', data.device_session.device_fingerprint);
+      } else {
+        localStorage.removeItem('device_fingerprint');
+      }
       localStorage.setItem(
         'public_exam_user',
         JSON.stringify({
@@ -180,8 +192,8 @@ export default function PublicExamAccess() {
       setSubmitSuccess('Great! You are verified for this session. When you are ready, continue to the secure exam.');
       setSubmitError(null);
     } catch (err) {
-      setSubmitError('Failed to start exam. Please try again.');
-      console.error('Error starting exam:', err);
+      setSubmitError(getErrorMessage(err, 'Unable to register for this exam. Check your connection and try again.'));
+      console.error('Error registering for public exam:', extractApiError(err));
     } finally {
       setSubmitting(false);
     }
@@ -401,52 +413,52 @@ export default function PublicExamAccess() {
   }
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-slate-50">
+    <div className="relative min-h-dvh w-full bg-slate-50 lg:h-dvh lg:overflow-hidden">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-48 left-1/2 h-[560px] w-[560px] -translate-x-1/2 rounded-full bg-blue-100/60 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-96 w-96 translate-x-24 bg-sky-100/50 blur-3xl" />
       </div>
 
-      <div className="relative h-full w-full flex flex-col">
+      <div className="relative flex min-h-dvh w-full flex-col lg:h-full">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-white/80 backdrop-blur-sm">
+        <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-6 sm:py-4 border-b border-slate-200 bg-white/80 backdrop-blur-sm">
           <button
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-medium uppercase tracking-[0.2em] text-blue-700 shadow-sm transition hover:bg-blue-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-xs font-medium uppercase tracking-wider text-blue-700 shadow-sm transition hover:bg-blue-50 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm sm:tracking-[0.2em]"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4 sm:h-5 sm:w-5" />
             Back
           </button>
-          <span className="text-sm uppercase tracking-[0.3em] text-slate-500">
+          <span className="text-right text-[11px] uppercase tracking-wider text-slate-500 sm:text-sm">
             Secure Candidate Portal
           </span>
         </div>
 
         {/* Main Content - Full Width Grid */}
-        <div className="flex-1 overflow-hidden">
-          <div className="h-full w-full grid grid-cols-12 gap-4 p-4">
+        <div className="min-h-0 flex-1 lg:overflow-hidden">
+          <div className="grid w-full grid-cols-1 gap-4 p-3 sm:p-4 lg:h-full lg:grid-cols-12">
             {/* Left Column - Exam Info */}
-            <div className="col-span-7 flex flex-col gap-3 overflow-y-auto pr-2">
+            <div className="scrollbar-hide flex min-w-0 flex-col gap-3 lg:col-span-7 lg:overflow-y-auto lg:pr-2">
               {/* Exam Header Card */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-blue-100/40 flex-shrink-0">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3 flex-1">
-                    <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
-                      <Sparkles className="h-5 w-5" />
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-lg shadow-blue-100/40 flex-shrink-0">
+                <div className="flex items-start justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
+                    <div className="rounded-xl bg-blue-50 p-2 sm:p-2.5 text-blue-600 shrink-0">
+                      <Sparkles className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs uppercase tracking-[0.3em] text-blue-500">
+                      <p className="text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-[0.25em] text-blue-500">
                         Public Exam Access
                       </p>
-                      <h1 className="mt-1 text-2xl font-semibold text-slate-900 truncate">{exam.title}</h1>
+                      <h1 className="mt-0.5 sm:mt-1 text-lg sm:text-2xl font-semibold text-slate-900 truncate">{exam.title}</h1>
                       {exam.institute_name && (
-                        <p className="mt-0.5 text-sm text-slate-500 truncate">
+                        <p className="mt-0.5 text-xs sm:text-sm text-slate-500 truncate">
                           Hosted by {exam.institute_name}
                         </p>
                       )}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium uppercase tracking-[0.2em] text-blue-600 whitespace-nowrap">
+                  <div className="rounded-xl border border-blue-100 bg-blue-50 px-2.5 py-1 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-medium uppercase tracking-wider sm:tracking-[0.2em] text-blue-600 whitespace-nowrap shrink-0">
                     ID #{exam.exam_id}
                   </div>
                 </div>
@@ -457,7 +469,7 @@ export default function PublicExamAccess() {
                   </p>
                 )}
 
-                <div className="mt-4 grid grid-cols-4 gap-2">
+                <div className="mt-4 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
                   {examMetrics.map(({ label, value, icon: Icon }) => (
                     <div
                       key={label}
@@ -467,28 +479,28 @@ export default function PublicExamAccess() {
                         <Icon className="h-3.5 w-3.5 text-blue-600" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs uppercase tracking-[0.2em] text-blue-500 truncate">
+                        <p className="text-[11px] uppercase tracking-wider sm:tracking-[0.15em] text-blue-500 truncate">
                           {label}
                         </p>
-                        <p className="text-base font-semibold text-slate-900 truncate">{value}</p>
+                        <p className="text-sm sm:text-base font-semibold text-slate-900 truncate">{value}</p>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm">
+                <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-5 w-5 text-blue-600 flex-shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Opens</p>
-                      <p className="text-sm font-medium text-slate-900 truncate">{formatDate(exam.start_date)}</p>
+                      <p className="break-words text-sm font-medium text-slate-900">{formatDate(exam.start_date)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="h-5 w-5 text-blue-600 flex-shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Closes</p>
-                      <p className="text-sm font-medium text-slate-900 truncate">{formatDate(exam.end_date)}</p>
+                      <p className="break-words text-sm font-medium text-slate-900">{formatDate(exam.end_date)}</p>
                     </div>
                   </div>
                 </div>
@@ -500,7 +512,7 @@ export default function PublicExamAccess() {
                   <Shield className="h-5 w-5 text-blue-600" />
                   <h2 className="text-base font-semibold">Security & Integrity</h2>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-sm">
+                <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 text-sm">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 mb-1">
                       <ShieldCheck className="h-4 w-4 text-blue-600" />
@@ -546,7 +558,7 @@ export default function PublicExamAccess() {
                   <Sparkles className="h-5 w-5 text-blue-600" />
                   What Happens Next
                 </h3>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-5">
                   {timeline.map((item, idx) => (
                     <div key={item.title} className="text-center">
                       <div className="flex h-8 w-8 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 mx-auto mb-1.5">
@@ -561,7 +573,7 @@ export default function PublicExamAccess() {
             </div>
 
             {/* Right Column - Form */}
-            <div className="col-span-5 flex flex-col gap-3 overflow-y-auto">
+            <div className="scrollbar-hide flex min-w-0 flex-col gap-3 lg:col-span-5 lg:overflow-y-auto">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xl shadow-blue-100/40 flex-shrink-0">
                 <div className="mb-4">
                   <h2 className="text-lg font-semibold text-slate-900">Confirm Your Identity</h2>
@@ -572,7 +584,7 @@ export default function PublicExamAccess() {
 
                 {!accessPayload ? (
                   <form onSubmit={handleSubmit} className="space-y-3">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="first_name"
@@ -587,7 +599,7 @@ export default function PublicExamAccess() {
                           required
                           value={formData.first_name}
                           onChange={handleInputChange}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 min-h-11 py-2 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
                           placeholder="First name"
                         />
                       </div>
@@ -605,7 +617,7 @@ export default function PublicExamAccess() {
                           required
                           value={formData.last_name}
                           onChange={handleInputChange}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 min-h-11 py-2 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
                           placeholder="Last name"
                         />
                       </div>
@@ -627,13 +639,13 @@ export default function PublicExamAccess() {
                           required
                           value={formData.email}
                           onChange={handleInputChange}
-                          className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
+                          className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 min-h-11 py-2 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
                           placeholder="you@example.com"
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="phone"
@@ -649,7 +661,7 @@ export default function PublicExamAccess() {
                             name="phone"
                             value={formData.phone}
                             onChange={handleInputChange}
-                            className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
+                            className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 min-h-11 py-2 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
                             placeholder="Optional"
                           />
                         </div>
@@ -667,7 +679,7 @@ export default function PublicExamAccess() {
                           name="student_id"
                           value={formData.student_id}
                           onChange={handleInputChange}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 min-h-11 py-2 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-1 focus:ring-blue-100"
                           placeholder="Optional"
                         />
                       </div>

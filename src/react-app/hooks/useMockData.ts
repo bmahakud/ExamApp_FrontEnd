@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Exam, ExamSubject, ExamSection, Question } from '@/shared/types';
+import { Exam, ExamSubject } from '@/shared/types';
 
 // Mock data
 const mockExams: Exam[] = [
@@ -107,7 +107,7 @@ const mockSubjects: Record<number, ExamSubject[]> = {
   ],
 };
 
-const mockSections: Record<number, ExamSection[]> = {
+const mockSections = {
   1: [
     {
       id: 1,
@@ -180,7 +180,7 @@ const mockSections: Record<number, ExamSection[]> = {
   ],
 };
 
-const mockQuestions: Record<string, Question> = {
+const mockQuestions = {
   "1-1": {
     id: 1,
     exam_id: 1,
@@ -226,8 +226,13 @@ const mockQuestions: Record<string, Question> = {
 };
 
 // Generic mock API hook
-export function useMockApi<T>(url: string) {
-  const [data, setData] = useState<T | null>(null);
+type MockQuestion = Omit<(typeof mockQuestions)[keyof typeof mockQuestions], 'options'> & {
+  options: string[] | null;
+};
+type MockResponse = Exam | Exam[] | ExamSubject[] | (typeof mockSections)[keyof typeof mockSections] | MockQuestion;
+
+export function useMockApi(url: string) {
+  const [data, setData] = useState<MockResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -240,9 +245,9 @@ export function useMockApi<T>(url: string) {
     // Simulate API delay
     setTimeout(() => {
       try {
-        let result: T | null = null;
+        let result: MockResponse | null = null;
         
-        if (url.includes('/api/exams') && !url.includes('/subjects') && !url.includes('/questions')) {
+        if (/^\/api\/exams(?:\?|$)/.test(url)) {
           const status = url.includes('status=prepared') ? 'prepared' : 'preparing';
           result = mockExams.filter(exam => exam.status === status);
         } else if (url.match(/\/api\/exams\/(\d+)$/)) {
@@ -259,18 +264,10 @@ export function useMockApi<T>(url: string) {
           const questionNumber = match[1];
           const examId = match[2];
           const key = `${examId}-${questionNumber}`;
-          result = mockQuestions[key] || null;
-          
-          // Parse options if they exist
-          if (result?.options) {
-            try {
-              result = { ...result, options: JSON.parse(result.options) };
-            } catch {
-              if (result) {
-                result = { ...result, options: null };
-              }
-            }
-          }
+          const question = mockQuestions[key as keyof typeof mockQuestions];
+          result = question
+            ? { ...question, options: question.options ? JSON.parse(question.options) : null }
+            : null;
         }
         
         setData(result);
@@ -280,7 +277,7 @@ export function useMockApi<T>(url: string) {
         setLoading(false);
       }
     }, 300); // Simulate network delay
-  }, [url, ...dependencies]);
+  }, [url]);
 
   return { data, loading, error, refetch: () => setLoading(true) };
 }

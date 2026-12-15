@@ -14,7 +14,7 @@ import {
 interface ExamCard {
   id: number;
   title: string;
-  icon: React.ElementType;
+  icon: typeof Brain;
   gradient: string;
   iconColor: string;
   stats: { label: string; value: string }[];

@@ -113,7 +113,7 @@ export default function StatisticsPage() {
           subtitle="Comprehensive performance metrics"
           icon={BarChart3}
         />
-        <ModernChartContainer loading={false} error={error} height={200} onRetry={loadStatistics} />
+        <ModernChartContainer loading={false} error={error} height={200} onRetry={loadStatistics}>{null}</ModernChartContainer>
       </div>
     );
   }

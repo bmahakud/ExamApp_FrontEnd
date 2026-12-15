@@ -35,7 +35,7 @@ import {
   Share2
 } from 'lucide-react';
 import { api, getErrorMessage } from '../hooks/useApi';
-import { normalizeShareUrl } from '../utils/urlUtils';
+import { fetchPublicExamShareUrl, type ExamInstituteId } from '../utils/publicExamLinks';
 
 import QuestionBulkImport from '../components/extraction/QuestionBulkImport';
 import OMRManagement from '../components/OMRManagement';
@@ -62,6 +62,8 @@ interface PatternSection {
 }
 
 interface Exam {
+  institute?: ExamInstituteId;
+  institute_id?: ExamInstituteId;
   id: number;
   title: string;
   description: string;
@@ -286,11 +288,7 @@ export default function ExamView() {
     try {
       let link = `${window.location.origin}/exam-access/${exam.id}`;
       if (exam.public_access_token || exam.share_url) {
-        const { data } = await api.get<{ share_url: string }>(
-          `/exams/exams/${exam.id}/public-link/`
-        );
-        link = normalizeShareUrl(data.share_url);
-        if (!link) throw new Error('Public link is unavailable.');
+        link = await fetchPublicExamShareUrl(exam.id, exam.institute ?? exam.institute_id);
       }
       await navigator.clipboard.writeText(link);
       toast.success('Exam link copied to clipboard!');

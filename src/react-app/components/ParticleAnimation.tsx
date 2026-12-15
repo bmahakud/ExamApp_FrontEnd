@@ -92,9 +92,9 @@ function ConnectionLine({
 
   return (
     <group>
-      <line geometry={geometry}>
+      <lineSegments geometry={geometry}>
         <lineBasicMaterial color={color} transparent opacity={0.35} linewidth={2} />
-      </line>
+      </lineSegments>
       {/* Pulse traveling along line - LARGER */}
       <mesh ref={pulseRef}>
         <sphereGeometry args={[0.08, 12, 12]} />

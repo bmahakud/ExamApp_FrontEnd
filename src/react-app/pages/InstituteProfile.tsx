@@ -324,7 +324,7 @@ export default function InstituteProfile() {
   };
 
   const userRoleLower = currentUser?.role?.toLowerCase();
-  const isOwnInstitute = currentUser?.institute_id === institute?.id || currentUser?.institute?.id === institute?.id;
+  const isOwnInstitute = institute != null && [currentUser?.institute_id, currentUser?.institute?.id].some((id) => id != null && String(id) === String(institute.id));
   const isPlatformStaff = PLATFORM_ROLES.includes(userRoleLower ?? '');
   const canEdit = isPlatformStaff || (userRoleLower === 'super_admin' && isOwnInstitute);
 

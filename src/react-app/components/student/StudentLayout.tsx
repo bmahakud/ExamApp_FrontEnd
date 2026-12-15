@@ -12,8 +12,10 @@ import {
     ChevronLeft,
     BookOpen,
     User as UserIcon,
+    HelpCircle,
 } from "lucide-react";
 import { useAuthContext } from "../../contexts/AuthContext";
+import { useOnboardingTour } from "../../contexts/OnboardingTourContext";
 import { useBranding } from "../../hooks/useBranding";
 import BrandLogo from "../common/BrandLogo";
 
@@ -33,6 +35,7 @@ export default function StudentLayout({ children }: StudentLayoutProps) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const { user, logout } = useAuthContext();
+    const { startTour } = useOnboardingTour();
     const branding = useBranding();
     const navigate = useNavigate();
     const location = useLocation();
@@ -59,7 +62,7 @@ export default function StudentLayout({ children }: StudentLayoutProps) {
     };
 
     return (
-        <div className="bg-slate-50 text-slate-600 font-sans antialiased h-screen flex overflow-hidden">
+        <div className="bg-slate-50 text-slate-600 font-sans antialiased h-dvh flex overflow-hidden">
             {/* Desktop Sidebar */}
             <aside
                 className={`hidden lg:flex flex-col bg-white border-r border-slate-200 transition-all duration-300 z-30 ${sidebarCollapsed ? "w-20" : "w-72"}`}
@@ -162,32 +165,43 @@ export default function StudentLayout({ children }: StudentLayoutProps) {
             {/* Main Content Area */}
             <main className="flex-1 flex flex-col min-w-0 h-full relative">
                 {/* Header */}
-                <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 h-16 sticky top-0 z-20 flex justify-between items-center px-6">
-                    <div className="flex items-center gap-4">
+                <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200 min-h-12 shrink-0 sm:min-h-16 sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-2 sm:flex sm:justify-between sm:gap-4 sm:px-6">
+                    <div className="flex min-w-0 items-center gap-1 sm:gap-4">
                         <button
                             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                            className="lg:hidden p-2 rounded-lg hover:bg-slate-100 transition-colors"
+                            aria-label="Open student menu"
+                            aria-expanded={mobileMenuOpen}
+                            className="lg:hidden grid h-11 w-11 sm:h-12 sm:w-12 shrink-0 place-items-center rounded-lg hover:bg-slate-100 transition-colors"
                         >
-                            <Menu className="w-5 h-5 text-slate-600" />
+                            <Menu className="h-[18px] w-[18px] text-slate-600 sm:h-5 sm:w-5" />
                         </button>
-                        <div>
-                            <h1 className="text-xl font-semibold text-slate-900">
-                                {getPageTitle()}
+                        <div className="min-w-0">
+                            <h1 className="truncate text-sm font-semibold text-slate-900 sm:text-xl">
+                                <span className="sm:hidden">{getPageTitle() === 'Student Dashboard' ? 'Dashboard' : getPageTitle()}</span>
+                                <span className="hidden sm:inline">{getPageTitle()}</span>
                             </h1>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <button className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors relative">
-                            <Bell className="w-5 h-5" />
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+                        <button
+                            onClick={startTour}
+                            aria-label="Start Tour"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                        >
+                            <HelpCircle className="h-4 w-4" />
+                            <span className="hidden sm:inline">Tour</span>
+                        </button>
+                        <button aria-label="Notifications" className="grid h-11 w-11 sm:h-12 sm:w-12 place-items-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors relative">
+                            <Bell className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
                             <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border-2 border-white"></span>
                         </button>
-                        <div className="h-6 w-px bg-slate-200 mx-1"></div>
+                        <div className="hidden h-6 w-px bg-slate-200 mx-1 sm:block"></div>
                         <div className="flex items-center gap-3">
-                            <div className="text-right hidden sm:block">
-                                <p className="text-sm font-medium text-slate-900">{user?.full_name || user?.get_full_name || user?.email}</p>
+                            <div className="hidden max-w-40 min-w-0 text-right sm:block xl:max-w-64">
+                                <p className="truncate text-sm font-medium text-slate-900" title={user?.full_name || user?.get_full_name || user?.email}>{user?.full_name || user?.get_full_name || user?.email}</p>
                                 <p className="text-xs text-slate-500 uppercase">Student</p>
                             </div>
-                            <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white text-sm font-bold ring-2 ring-white shadow-sm">
+                            <div className="h-7 w-7 shrink-0 sm:h-10 sm:w-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white text-sm font-bold ring-2 ring-white shadow-sm">
                                 {user?.first_name?.[0] || user?.full_name?.[0] || "S"}
                             </div>
                         </div>
@@ -195,7 +209,7 @@ export default function StudentLayout({ children }: StudentLayoutProps) {
                 </header>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto bg-slate-50 p-6 lg:p-8">
+                <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50 p-3 sm:p-6 lg:p-8">
                     <div className="max-w-[1600px] mx-auto">
                         {children}
                     </div>

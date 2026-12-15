@@ -18,7 +18,8 @@ import {
   Pause,
   CheckSquare,
   Square,
-  X
+  X,
+  Users
 } from 'lucide-react';
 import { api, getErrorMessage } from '../hooks/useApi';
 
@@ -602,6 +603,13 @@ export default function ExamManagement() {
                     <span className="text-slate-600 dark:text-gray-400">Marks</span>
                   </div>
                   <span className="text-slate-900 dark:text-gray-100">{exam.total_marks}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1">
+                    <Users className="w-3 h-3 text-slate-400" />
+                    <span className="text-slate-600 dark:text-gray-400">Max Attempts</span>
+                  </div>
+                  <span className="text-slate-900 dark:text-gray-100">{exam.max_attempts ?? 1}</span>
                 </div>
               </div>
 

@@ -48,20 +48,7 @@ export default function QuestionTemplateModal({ isOpen, onClose, onSelectTemplat
     { value: 'hard', label: 'Hard' },
   ];
 
-  useEffect(() => {
-    if (isOpen) {
-      loadTemplates();
-      loadCategories();
-    }
-  }, [isOpen, loadTemplates, loadCategories]);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadTemplates();
-    }
-  }, [isOpen, searchTerm, selectedCategory, selectedType, selectedDifficulty, loadTemplates]);
-
-  const loadTemplates = async () => {
+  async function loadTemplates() {
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -77,7 +64,7 @@ export default function QuestionTemplateModal({ isOpen, onClose, onSelectTemplat
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, selectedCategory, selectedType, selectedDifficulty]);
+  }
 
   const loadCategories = React.useCallback(async () => {
     try {
@@ -87,6 +74,18 @@ export default function QuestionTemplateModal({ isOpen, onClose, onSelectTemplat
       console.error('Error loading categories:', error);
     }
   }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadCategories();
+    }
+  }, [isOpen, loadCategories]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadTemplates();
+    }
+  }, [isOpen, searchTerm, selectedCategory, selectedType, selectedDifficulty]);
 
   const getCategoryColor = (category: string) => {
     const colors = {
